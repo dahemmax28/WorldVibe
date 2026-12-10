@@ -16,14 +16,14 @@ jobs:
       - name: Unzip and locate project root
         run: |
           unzip -o WorldVibe_Android_FreeBuild.zip -d extracted_project
-          echo "--- Files inside extracted_project ---"
-          find extracted_project -maxdepth 3
-          GRADLEW_PATH=$(find extracted_project -name "gradlew" | head -n 1)
-          if [ -z "$GRADLEW_PATH" ]; then
-            echo "ERROR: gradlew not found inside zip!"
+          if [ -d "extracted_project/WorldVibe_Android_FreeBuild/app" ]; then
+            PROJECT_DIR="extracted_project/WorldVibe_Android_FreeBuild"
+          elif [ -d "extracted_project/app" ]; then
+            PROJECT_DIR="extracted_project"
+          else
+            echo "ERROR: app folder not found inside zip!"
             exit 1
           fi
-          PROJECT_DIR=$(dirname "$GRADLEW_PATH")
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
 
       - name: Set up JDK 17
@@ -32,9 +32,15 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Grant permission and Build Debug APK
+      - name: Setup Gradle and Build Debug APK
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Generate wrapper if missing and Build Debug APK
         run: |
           cd "$PROJECT_DIR"
+          if [ ! -f "gradlew" ]; then
+            gradle wrapper --gradle-version 8.7
+          fi
           chmod +x gradlew
           ./gradlew assembleDebug
 
