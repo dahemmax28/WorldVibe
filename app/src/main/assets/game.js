@@ -14,7 +14,8 @@ const FIREBASE_CONFIG = {
 const firebaseSDKReady =
   typeof window.firebase !== "undefined" &&
   typeof window.firebase.initializeApp === "function" &&
-  typeof window.firebase.database === "function";
+  typeof window.firebase.database === "function" &&
+  typeof window.firebase.auth === "function";
 
 const isFirebaseConfigured =
   firebaseSDKReady &&
@@ -22,19 +23,43 @@ const isFirebaseConfigured =
   FIREBASE_CONFIG.databaseURL.includes("firebaseio.com");
 
 let db = null;
+let auth = null;
+let authReady = Promise.resolve(false);
+let multiplayerEnabled = false;
+
 if (isFirebaseConfigured) {
   try {
     if (!window.firebase.apps || window.firebase.apps.length === 0) {
       window.firebase.initializeApp(FIREBASE_CONFIG);
     }
+
     db = window.firebase.database();
+    auth = window.firebase.auth();
+    multiplayerEnabled = !!db && !!auth;
+
+    if (auth && auth.currentUser) {
+      authReady = Promise.resolve(true);
+    } else if (auth) {
+      authReady = auth.signInAnonymously()
+        .then(() => {
+          console.info("WorldVibe: Anonymous authentication successful.");
+          return true;
+        })
+        .catch((error) => {
+          console.warn("WorldVibe: Anonymous authentication failed.", error);
+          return false;
+        });
+    }
   } catch (firebaseError) {
-    console.warn("WorldVibe: Firebase could not initialize; continuing in Local Demo mode.", firebaseError);
+    db = null;
+    auth = null;
+    multiplayerEnabled = false;
+    console.warn(
+      "WorldVibe: Firebase initialization failed; continuing in Local Demo mode.",
+      firebaseError
+    );
   }
 }
-
-// Treat a Firebase initialization failure the same as an unavailable SDK.
-const multiplayerEnabled = !!db;
 
 const STORAGE_KEY = "worldvibe_account_v4";
 const STALE_PLAYER_MS = 35000;
@@ -175,9 +200,11 @@ function updateOnlineCount() {
 }
 
 function syncMyState() {
-  if (!multiplayerEnabled) return;
-  db.ref("players/" + myAvatar.id).set({
+  if (!multiplayerEnabled || !auth || !auth.currentUser) return;
+
+  return db.ref("players/" + myAvatar.id).set({
     id: myAvatar.id,
+    authUid: auth.currentUser.uid,
     name: myAvatar.name,
     bodyType: myAvatar.bodyType,
     outfitId: myAvatar.outfitId,
@@ -196,101 +223,160 @@ function syncMyState() {
     emote: myAvatar.emote,
     emoteTime: myAvatar.emoteTime,
     updatedAt: Date.now()
+  }).catch((error) => {
+    console.warn("WorldVibe: Player sync failed.", error);
   });
 }
 
 let multiplayerStarted = false;
+let multiplayerStartPromise = null;
 let heartbeatTimer = null;
 
 function startMultiplayer() {
   if (multiplayerStarted) {
     syncMyState();
     updateOnlineCount();
-    return;
+    return Promise.resolve();
   }
-  multiplayerStarted = true;
+
+  if (multiplayerStartPromise) return multiplayerStartPromise;
 
   const dot = document.getElementById("connDot");
   const text = document.getElementById("connText");
 
-  if (!multiplayerEnabled) {
-    dot.classList.add("offline");
-    text.textContent = "Local Demo";
+  if (!multiplayerEnabled || !auth) {
+    if (dot) dot.classList.add("offline");
+    if (text) text.textContent = "Local Demo";
     updateOnlineCount();
-    return;
+    return Promise.resolve();
   }
 
-  dot.classList.add("offline");
-  text.textContent = "Connecting...";
-  db.ref(".info/connected").on("value", (snapshot) => {
-    const connected = snapshot.val() === true;
-    dot.classList.toggle("offline", !connected);
-    text.textContent = connected ? "Live Online" : "Reconnecting...";
-    if (connected) syncMyState();
-  });
+  if (dot) dot.classList.add("offline");
+  if (text) text.textContent = "Connecting...";
 
-  const playerRef = db.ref("players/" + myAvatar.id);
-  playerRef.onDisconnect().remove();
-  syncMyState();
+  multiplayerStartPromise = (async () => {
+    let signedIn = false;
 
-  if (heartbeatTimer) clearInterval(heartbeatTimer);
-  heartbeatTimer = setInterval(() => {
-    if (multiplayerStarted) {
-      syncMyState();
+    try {
+      signedIn = await authReady;
+    } catch (error) {
+      console.warn("WorldVibe: Authentication check failed.", error);
     }
-    const now = Date.now();
-    for (let id in players) {
-      if (players[id].updatedAt && now - players[id].updatedAt > STALE_PLAYER_MS) {
-        delete players[id];
+
+    if (!signedIn || !auth.currentUser) {
+      multiplayerEnabled = false;
+      if (dot) dot.classList.add("offline");
+      if (text) text.textContent = "Local Demo";
+      updateOnlineCount();
+      multiplayerStartPromise = null;
+      return;
+    }
+
+    multiplayerStarted = true;
+
+    db.ref(".info/connected").on("value", (snapshot) => {
+      const connected = snapshot.val() === true;
+      if (dot) dot.classList.toggle("offline", !connected);
+      if (text) text.textContent = connected ? "Live Online" : "Reconnecting...";
+      if (connected) syncMyState();
+    });
+
+    const playerRef = db.ref("players/" + myAvatar.id);
+
+    try {
+      await playerRef.onDisconnect().remove();
+    } catch (error) {
+      console.warn("WorldVibe: Disconnect cleanup registration failed.", error);
+    }
+
+    syncMyState();
+
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    heartbeatTimer = setInterval(() => {
+      if (multiplayerStarted) syncMyState();
+
+      const now = Date.now();
+      for (let id in players) {
+        if (players[id].updatedAt && now - players[id].updatedAt > STALE_PLAYER_MS) {
+          delete players[id];
+        }
       }
-    }
+      updateOnlineCount();
+    }, 8000);
+
+    db.ref("players").on("value", (snap) => {
+      const data = snap.val() || {};
+      const now = Date.now();
+
+      for (let id in players) {
+        if (!data[id]) delete players[id];
+      }
+
+      for (let id in data) {
+        if (id === myAvatar.id) continue;
+
+        if (data[id].updatedAt && now - data[id].updatedAt > STALE_PLAYER_MS) {
+          delete players[id];
+          continue;
+        }
+
+        const roomId = getPlayerWorldId(data[id]);
+        if (!roomId) {
+          delete players[id];
+          continue;
+        }
+
+        const tx = typeof data[id].targetX === "number" ? data[id].targetX : 0;
+        const tz = typeof data[id].targetZ === "number" ? data[id].targetZ : 0;
+        const normalized = {
+          ...data[id],
+          room: roomId,
+          worldId: roomId,
+          district: roomId,
+          moveSpeed: Number(data[id].moveSpeed) || WV_WALK_SPEED
+        };
+
+        if (!players[id]) {
+          players[id] = { ...normalized, x: tx, z: tz, targetX: tx, targetZ: tz };
+        } else {
+          Object.assign(players[id], normalized, { targetX: tx, targetZ: tz });
+        }
+      }
+
+      updateOnlineCount();
+    });
+
+    db.ref("chat").limitToLast(20).on("child_added", (snap) => {
+      const msg = snap.val();
+      const messageWorld = msg && (
+        msg.worldId ||
+        msg.district ||
+        (msg.room === "world" ? "plaza" : msg.room)
+      );
+
+      if (msg && messageWorld === getAvatarWorldChannel(myAvatar)) {
+        addChatMessage(msg.name, msg.text);
+
+        if (msg.senderId === myAvatar.id) {
+          myAvatar.bubble = msg.text;
+          myAvatar.bubbleTime = Date.now() + 5000;
+        } else if (players[msg.senderId]) {
+          players[msg.senderId].bubble = msg.text;
+          players[msg.senderId].bubbleTime = Date.now() + 5000;
+        }
+      }
+    });
+  })().catch((error) => {
+    console.warn("WorldVibe: Multiplayer startup failed.", error);
+    multiplayerStarted = false;
+    multiplayerEnabled = false;
+    if (dot) dot.classList.add("offline");
+    if (text) text.textContent = "Local Demo";
+    multiplayerStartPromise = null;
     updateOnlineCount();
-  }, 8000);
-
-  db.ref("players").on("value", (snap) => {
-    const data = snap.val() || {};
-    const now = Date.now();
-
-    for (let id in players) {
-      if (!data[id]) delete players[id];
-    }
-
-    for (let id in data) {
-      if (id === myAvatar.id) continue;
-      if (data[id].updatedAt && now - data[id].updatedAt > STALE_PLAYER_MS) {
-        delete players[id];
-        continue;
-      }
-      // Each WorldVibe destination is its own scene. Legacy shared-world
-      // records are mapped through their saved district for backwards compatibility.
-      const roomId = getPlayerWorldId(data[id]);
-      if (!roomId) { delete players[id]; continue; }
-      const tx = typeof data[id].targetX === "number" ? data[id].targetX : 0;
-      const tz = typeof data[id].targetZ === "number" ? data[id].targetZ : 0;
-      const normalized = { ...data[id], room: roomId, worldId: roomId, district: roomId, moveSpeed: Number(data[id].moveSpeed) || WV_WALK_SPEED };
-      if (!players[id]) {
-        players[id] = { ...normalized, x: tx, z: tz, targetX: tx, targetZ: tz };
-      } else {
-        Object.assign(players[id], normalized, { targetX: tx, targetZ: tz });
-      }
-    }
-    updateOnlineCount();
   });
 
-  db.ref("chat").limitToLast(20).on("child_added", (snap) => {
-    const msg = snap.val();
-    const messageWorld = msg && (msg.worldId || msg.district || (msg.room === "world" ? "plaza" : msg.room));
-    if (msg && messageWorld === getAvatarWorldChannel(myAvatar)) {
-      addChatMessage(msg.name, msg.text);
-      if (msg.senderId === myAvatar.id) {
-        myAvatar.bubble = msg.text;
-        myAvatar.bubbleTime = Date.now() + 5000;
-      } else if (players[msg.senderId]) {
-        players[msg.senderId].bubble = msg.text;
-        players[msg.senderId].bubbleTime = Date.now() + 5000;
-      }
-    }
-  });
+  return multiplayerStartPromise;
 }
 
 // =========================================================================
@@ -1491,17 +1577,24 @@ function sendChat() {
   const input = document.getElementById("chatInput");
   const text = input.value.trim();
   if (!text) return;
+
   input.value = "";
 
-  if (multiplayerEnabled) {
+  if (multiplayerEnabled && multiplayerStarted && auth && auth.currentUser) {
     db.ref("chat").push({
       senderId: myAvatar.id,
+      senderUid: auth.currentUser.uid,
       name: myAvatar.name,
       room: myAvatar.room,
       worldId: getAvatarWorldChannel(myAvatar),
       district: getAvatarWorldChannel(myAvatar),
       text: text,
       ts: Date.now()
+    }).catch((error) => {
+      console.warn("WorldVibe: Chat send failed.", error);
+      addChatMessage(myAvatar.name, text);
+      myAvatar.bubble = text;
+      myAvatar.bubbleTime = Date.now() + 5000;
     });
   } else {
     addChatMessage(myAvatar.name, text);
