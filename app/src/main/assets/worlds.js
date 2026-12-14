@@ -81,21 +81,7 @@ function createWorlds(scene, hemiLight, directionalLight) {
       { file: "flowering_shrub.glb", x: 15.2, z: 15.0, scale: 0.68, rotation: 0.4, collider: { type: "circle", x: 15.2, z: 15.0, r: 0.9 } },
       { file: "coastal_driftwood.glb", x: -22.0, z: 2.0, scale: 0.72, rotation: 0.75, collider: { type: "rect", x: -22.0, z: 2.0, w: 2.8, d: 1.0 } }
     ],
-    plaza: [
-      { file: "timber_pavilion.glb", x: 21.0, z: -15.2, scale: 0.76, rotation: -0.3, collider: { type: "rect", x: 21.0, z: -15.2, w: 5.8, d: 5.0 } },
-      { file: "mossy_rock_cluster.glb", x: -22.2, z: 11.8, scale: 1.1, rotation: 0.3, collider: { type: "circle", x: -22.2, z: 11.8, r: 1.35 } },
-      { file: "tropical_palm.glb", x: -21.2, z: -15.6, scale: 0.82, rotation: 0.6, collider: { type: "circle", x: -21.2, z: -15.6, r: 0.76 } },
-      { file: "rainforest_canopy_tree.glb", x: 14.5, z: 15.2, scale: 0.96, rotation: -0.25, collider: { type: "circle", x: 14.5, z: 15.2, r: 2.2 } },
-      { file: "flowering_shrub.glb", x: -12.8, z: -16.0, scale: 0.7, rotation: 0.2, collider: { type: "circle", x: -12.8, z: -16.0, r: 0.9 } },
-      { file: "monstera_planter.glb", x: 17.6, z: 4.5, scale: 0.58, rotation: -0.4, collider: { type: "circle", x: 17.6, z: 4.5, r: 0.95 } },
-    { file: "grass_optimized.glb", x: -12.0, z: 12.0, scale: 1.8, rotation: 0 },
-    { file: "grass_optimized.glb", x: -15.0, z: 13.0, scale: 1.7, rotation: 0.7 },
-    { file: "grass_optimized.glb", x: -5.0, z: 22.0, scale: 1.9, rotation: 1.4 },
-    { file: "grass_optimized.glb", x: 15.0, z: 22.0, scale: 1.8, rotation: 2.1 },
-    { file: "grass_optimized.glb", x: 24.0, z: 14.0, scale: 1.6, rotation: 0.4 },
-    { file: "grass_optimized.glb", x: -24.0, z: -13.0, scale: 1.8, rotation: 2.7 },
-    { file: "grass_optimized.glb", x: -8.0, z: -15.0, scale: 1.7, rotation: 1.1 }
-    ],
+    plaza: [],
     beach: [
       { file: "beach_cabana.glb", x: -17.8, z: 12.2, scale: 0.92, rotation: -0.2, collider: { type: "rect", x: -17.8, z: 12.2, w: 4.4, d: 5.0 } },
       { file: "tropical_palm.glb", x: -21.2, z: -12.5, scale: 0.82, rotation: 0.5, collider: { type: "circle", x: -21.2, z: -12.5, r: 0.75 } },
@@ -276,6 +262,22 @@ function createWorlds(scene, hemiLight, directionalLight) {
     ctx.fillStyle = wash;
     ctx.fillRect(0, 0, 512, 512);
 
+    if (surfaceType === "grass") {
+      for (let i = 0; i < 5200; i++) {
+        const x = rand() * 512;
+        const y = rand() * 512;
+        const length = 2 + rand() * 7;
+        const angle = (rand() - 0.5) * 0.9;
+        const green = Math.round(65 + rand() * 75);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.sin(angle) * length, y - length);
+        ctx.strokeStyle = `rgba(${35 + Math.round(rand()*25)},${green},${30 + Math.round(rand()*20)},${0.12 + rand()*0.18})`;
+        ctx.lineWidth = 0.5 + rand() * 0.8;
+        ctx.stroke();
+      }
+    }
+
     const color = new THREE.CanvasTexture(canvas);
     color.wrapS = color.wrapT = THREE.RepeatWrapping;
     color.repeat.set(repeat, repeat);
@@ -332,6 +334,9 @@ function createWorlds(scene, hemiLight, directionalLight) {
 
   function createMaterials(theme) {
     const grassTexture = makeSurfaceTexture(asSurfaceCssColor(theme.grass), "#ffffff", 31, 7);
+    const plazaGrassTexture = theme === THEMES.plaza
+      ? makeSurfaceTexture(asSurfaceCssColor(theme.grass), "#ffffff", 31, 7, "grass")
+      : null;
     const stoneTexture = makeSurfaceTexture(asSurfaceCssColor(theme.stone), "#18242a", 51, 8);
     const sandTexture = makeSurfaceTexture(asSurfaceCssColor(theme.sand), "#fff7df", 71, 7);
     const woodTexture = makeSurfaceTexture(asSurfaceCssColor(theme.wood), "#f5dcc0", 91, 6);
@@ -340,6 +345,7 @@ function createWorlds(scene, hemiLight, directionalLight) {
     const roofTexture = makeRoofTexture(theme.roof, 151);
     return {
       grass: new THREE.MeshStandardMaterial({ map: grassTexture.color, bumpMap: grassTexture.bump, bumpScale: 0.045, roughnessMap: grassTexture.roughness, color: 0xffffff, roughness: 0.96 }),
+      plazaGrass: plazaGrassTexture ? new THREE.MeshStandardMaterial({ map: plazaGrassTexture.color, bumpMap: plazaGrassTexture.bump, bumpScale: 0.025, roughnessMap: plazaGrassTexture.roughness, color: 0xffffff, roughness: 0.98 }) : null,
       grassPlain: makeMaterial(theme.grass, 0.95),
       grassLight: makeMaterial(theme.grassLight, 0.94),
       stone: new THREE.MeshStandardMaterial({ map: stoneTexture.color, bumpMap: stoneTexture.bump, bumpScale: 0.034, roughnessMap: stoneTexture.roughness, color: 0xffffff, roughness: 0.9 }),
@@ -1925,113 +1931,9 @@ function createWorlds(scene, hemiLight, directionalLight) {
   }
 
   function buildCommons(group, mats) {
-    // Pulse Commons is WorldVibe's signature nature-first social sanctuary:
-    // a forest lagoon, ancient heartwood tree, waterfall, timber paths and
-    // open-air gathering pavilions. It is deliberately not a city square.
-    addGround(group, mats.grass, 62, 54, -0.24);
-    const meadow = new THREE.Mesh(new THREE.CylinderGeometry(25.8, 26.2, 0.34, 88), mats.grassPlain);
-    meadow.scale.set(1.04, 1, 0.91);
-    meadow.position.y = -0.17;
-    meadow.receiveShadow = true;
-    group.add(meadow);
-
-    // Natural stone paths link the arrival clearing, waterfall pool and grove.
-    addPath(group, [[0,23],[0,18],[-2,13],[-5,8],[-4,3],[0,-2],[3,-8],[1,-14],[0,-19]], 1.45, mats.pathLight, 110);
-    addPath(group, [[-4,4],[-9,1],[-13,-4],[-15,-10],[-12,-15]], 0.92, mats.path, 76);
-    addPath(group, [[3,-5],[9,-7],[14,-12],[16,-18]], 0.86, mats.path, 76);
-    addPath(group, [[-2,12],[5,10],[11,6],[16,1],[19,-5]], 0.72, mats.pathLight, 76);
-
-    // The lagoon is a true 3D basin with layered water, a stone lip and a
-    // small stepped cascade from the rock garden behind it.
-    const pondBank = new THREE.Mesh(new THREE.CylinderGeometry(5.7, 6.0, 0.46, 72), mats.sandEdge);
-    pondBank.position.set(-1.0, 0.04, -1.6);
-    pondBank.receiveShadow = true;
-    group.add(pondBank);
-    const pond = new THREE.Mesh(new THREE.CylinderGeometry(5.25, 5.48, 0.18, 72), mats.water);
-    pond.position.set(-1.0, 0.22, -1.6);
-    group.add(pond);
-    const pondSurface = new THREE.Mesh(new THREE.CircleGeometry(4.85, 72), mats.waterLight);
-    pondSurface.rotation.x = -Math.PI / 2;
-    pondSurface.position.set(-1.0, 0.325, -1.6);
-    group.add(pondSurface);
-    activeGeneratedBlocked.push({ type: "circle", x: -1.0, z: -1.6, r: 5.15 });
-
-    const cascadeRockA = makeMaterial(0x627a70, 0.98);
-    const cascadeRockB = makeMaterial(0x87958a, 0.97);
-    [[-5.8,1.0,-10.4,2.2,2.2,1.8],[-3.2,1.2,-11.5,2.1,2.5,1.7],[-0.1,1.4,-11.0,2.0,2.9,1.9],[3.2,1.2,-11.6,2.3,2.4,1.8],[6.0,0.9,-10.2,2.0,2.0,1.7]].forEach((r,i)=>addRock(group,r[0],r[1],r[2],r[3],r[4],r[5],i%2?cascadeRockA:cascadeRockB,i+22));
-    const fallMat = new THREE.MeshPhysicalMaterial({ color: 0x8bd6d5, roughness: 0.12, metalness: 0.04, transparent: true, opacity: 0.68, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false });
-    const fall = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.65, 8, 14), fallMat);
-    fall.position.set(-0.2, 1.65, -10.15);
-    fall.rotation.y = 0.02;
-    group.add(fall);
-    for (let i=0;i<5;i++) {
-      const ripple = new THREE.Mesh(new THREE.TorusGeometry(0.45+i*0.23,0.018,6,32), new THREE.MeshBasicMaterial({color:0xd6f5ee,transparent:true,opacity:0.32,depthWrite:false}));
-      ripple.rotation.x = Math.PI/2;
-      ripple.position.set(-0.8+(i-2)*0.43,0.36,-8.95);
-      group.add(ripple);
-      activeAnimations.push({type:"pulse",mesh:ripple,speed:0.5+i*0.08,base:1,amplitude:0.13});
-    }
-
-    // WorldVibe's own landmark: an ancient heartwood tree with exposed roots,
-    // layered canopy and a softly glowing suspended seed pod.
-    addBroadleafTree(group, 0.8, -16.0, 2.05, mats, 1);
-    for (let i=0;i<7;i++) {
-      const a=i*Math.PI*2/7;
-      const root = new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.34,2.25,8),mats.woodDark);
-      root.position.set(0.8+Math.cos(a)*0.92,0.34,-16.0+Math.sin(a)*0.92);
-      root.rotation.z=Math.cos(a)*0.55;
-      root.rotation.x=Math.sin(a)*0.55;
-      root.castShadow=true;
-      group.add(root);
-    }
-    const seedPod = addSphere(group,0.52,mats.emissive,0.8,7.65,-16.0,1,1.12,1,20);
-    activeAnimations.push({type:"float",mesh:seedPod,speed:0.72,base:7.65,amplitude:0.16});
-    const podRing = new THREE.Mesh(new THREE.TorusGeometry(1.12,0.055,8,52),mats.accent);
-    podRing.position.set(0.8,7.65,-16.0);
-    podRing.rotation.x=0.74;
-    group.add(podRing);
-    activeAnimations.push({type:"rotateY",mesh:podRing,speed:0.09,base:podRing.rotation.y});
-    activeGeneratedBlocked.push({type:"circle",x:0.8,z:-16.0,r:1.05});
-
-    // Open timber pavilion at the west edge; low furniture is given explicit
-    // blockers so players cannot clip through seats and tables.
-    addBox(group,9.2,0.18,6.0,mats.wood,-15.0,0.13,-8.6,{collider:false});
-    for (const x of [-19.0,-11.0]) for (const z of [-11.0,-6.2]) addCylinder(group,0.15,0.19,3.35,mats.woodDark,x,1.8,z,12);
-    addBox(group,10.0,0.28,6.8,mats.woodDark,-15.0,3.55,-8.6,{collider:false});
-    addBox(group,9.65,0.13,6.45,mats.roof,-15.0,3.76,-8.6,{collider:false});
-    addBench(group,-15.0,-10.1,mats,0);
-    addBench(group,-15.0,-6.8,mats,Math.PI);
-    addBox(group,2.1,0.72,1.0,mats.wood,-15.0,0.58,-8.45,{collider:true});
-    activeGeneratedBlocked.push({type:"rect",x:-15.0,z:-8.55,w:9.9,d:6.7});
-
-    // A curved timber footbridge crosses a narrow runnel on the east side.
-    addPath(group,[[9,2],[11,1],[13,-1],[15,-4],[17,-7]],1.05,mats.water,64);
-    activeGeneratedBlocked.push(
-      {type:"rect",x:10.35,z:0.30,w:1.30,d:1.55},
-      {type:"rect",x:16.15,z:-5.75,w:1.35,d:1.75}
-    );
-    // The bridge deck is a deliberate walkable surface: do not register the
-    // deck itself as a blocking collider. Its posts remain solid obstacles.
-    addBox(group,2.7,0.18,5.6,mats.wood,13.2,0.18,-2.0,{ry:0.28,collider:false});
-    for (let z of [-4.2,-1.4]) for (let x of [12.0,14.4]) addCylinder(group,0.08,0.10,1.05,mats.woodDark,x,0.72,z,8);
-    addBox(group,3.0,0.12,0.12,mats.wood,13.2,1.12,-4.2,{ry:0.28,collider:false});
-    addBox(group,3.0,0.12,0.12,mats.wood,13.2,1.12,-1.4,{ry:0.28,collider:false});
-
-    // Dense but readable botanical framing: layered trees, pines, ferns,
-    // boulders and flower pockets leave clear routes through the playable area.
-    [[-24,-17],[-21,-7],[-24,8],[-19,18],[-11,21],[9,21],[20,16],[24,4],[22,-12],[17,-22],[-14,-21]].forEach(([x,z],i)=>addBroadleafTree(group,x,z,0.95+(i%3)*0.12,mats,i));
-    [[-24,-1],[-20,13],[-10,-22],[11,-21],[22,-3],[19,19]].forEach(([x,z],i)=>addPine(group,x,z,4.6+(i%3)*0.55,mats,i));
-    [[-20,-14],[-18,-3],[-17,10],[-8,16],[8,17],[18,9],[21,-15],[-7,-20],[7,-19]].forEach(([x,z],i)=>addFernCluster(group,x,z,0.9+(i%3)*0.14,mats,i));
-    [[-22,-18,1.25,0.7,1.0],[-18,-12,0.85,0.55,0.75],[19,-16,1.45,0.85,1.05],[23,-9,0.9,0.62,0.8],[-22,15,1.1,0.68,0.9],[20,15,1.2,0.7,0.95]].forEach((r,i)=>addRock(group,r[0],r[3]*0.55,r[1],r[2],r[3],r[4],i%2?cascadeRockA:cascadeRockB,i+40));
-    [[-8,8],[9,11],[-21,3],[19,0],[-8,-20],[9,-18]].forEach(([x,z],i)=>addFlowerBed(group,x,z,1.3+(i%2)*0.3,mats,15));
-    [[-22,-4],[22,6],[-8,20],[9,19],[-20,18],[20,-19]].forEach(([x,z])=>addLamp(group,x,z,mats,2.7));
-
-    // Low natural seating niches around the lagoon create social gathering
-    // points without filling the clearing with buildings.
-    addBench(group,-9.2,5.2,mats,0.42);
-    addBench(group,8.5,5.0,mats,-0.48);
-    addBench(group,7.8,-12.6,mats,Math.PI/2);
-    activeInteractions.push({id:"travel",label:"OPEN WORLD GUIDE",x:0,z:10.0,radius:3.0});
+    // Pulse Commons: one continuous, flat grass field.
+    addGround(group, mats.plazaGrass, 62, 54, 0);
+    activeInteractions.push({ id: "travel", label: "OPEN WORLD GUIDE", x: 0, z: 10.0, radius: 3.0 });
   }
 
   function addUmbrella(group, x, z, mats, colour) {
@@ -2655,12 +2557,7 @@ function buildMarket(group, mats) {
     } else if (room === "plaza") {
       buildCommons(root, mats);
       activeBoundary = [[-27,-21],[-20,-24],[20,-24],[27,-19],[28,14],[20,22],[-20,22],[-28,14]];
-      activeBlocked = [
-        { type: "circle", x: -1.0, z: -1.6, r: 5.15 },
-        { type: "rect", x: -15.0, z: -8.55, w: 9.9, d: 6.7 },
-        { type: "rect", x: 10.35, z: 0.30, w: 1.30, d: 1.55 },
-        { type: "rect", x: 16.15, z: -5.75, w: 1.35, d: 1.75 }
-      ];
+      activeBlocked = [];
     } else if (room === "beach") {
       buildBeach(root, mats);
       activeBoundary = ellipseBoundary(25.3, 21.0, 0, 0, 44);
