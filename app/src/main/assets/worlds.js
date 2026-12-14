@@ -87,7 +87,8 @@ function createWorlds(scene, hemiLight, directionalLight) {
       { file: "tropical_palm.glb", x: -21.2, z: -15.6, scale: 0.82, rotation: 0.6, collider: { type: "circle", x: -21.2, z: -15.6, r: 0.76 } },
       { file: "rainforest_canopy_tree.glb", x: 14.5, z: 15.2, scale: 0.96, rotation: -0.25, collider: { type: "circle", x: 14.5, z: 15.2, r: 2.2 } },
       { file: "flowering_shrub.glb", x: -12.8, z: -16.0, scale: 0.7, rotation: 0.2, collider: { type: "circle", x: -12.8, z: -16.0, r: 0.9 } },
-      { file: "monstera_planter.glb", x: 17.6, z: 4.5, scale: 0.58, rotation: -0.4, collider: { type: "circle", x: 17.6, z: 4.5, r: 0.95 } }
+      { file: "monstera_planter.glb", x: 17.6, z: 4.5, scale: 0.58, rotation: -0.4, collider: { type: "circle", x: 17.6, z: 4.5, r: 0.95 } },
+    { file: "grass.glb", x: -12.0, z: 12.0, scale: 1.8, rotation: 0 }
     ],
     beach: [
       { file: "beach_cabana.glb", x: -17.8, z: 12.2, scale: 0.92, rotation: -0.2, collider: { type: "rect", x: -17.8, z: 12.2, w: 4.4, d: 5.0 } },
@@ -236,7 +237,7 @@ function createWorlds(scene, hemiLight, directionalLight) {
     return color;
   }
 
-  function makeSurfaceTexture(base, fleck, seed = 1, repeat = 5) {
+  function makeSurfaceTexture(base, fleck, seed = 1, repeat = 5, surfaceType = 'generic') {
     // 512px seeded micro-detail gives grass, stone, sand and timber visible
     // surface character at close camera distance without external texture packs.
     const canvas = document.createElement("canvas");
@@ -282,7 +283,7 @@ function createWorlds(scene, hemiLight, directionalLight) {
     value = seed >>> 0;
     for (let i = 0; i < 10400; i++) {
       const shade = Math.round(92 + rand() * 112);
-      const size = 0.5 + rand() * (base.includes("grass") ? 2.6 : 3.8);
+      const size = 0.5 + rand() * (surfaceType === 'grass' ? 2.6 : 3.8);
       heightCtx.fillStyle = `rgba(${shade},${shade},${shade},${0.08 + rand() * 0.18})`;
       heightCtx.fillRect(rand() * 512, rand() * 512, size * (0.7 + rand()), size);
     }
