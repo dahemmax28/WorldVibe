@@ -98,6 +98,7 @@ function createWorlds(scene, hemiLight, directionalLight) {
       { file: "monstera_planter.glb", x: 20.3, z: 10.5, scale: 0.48, rotation: 0.2, collider: { type: "circle", x: 20.3, z: 10.5, r: 0.8 } }
     ],
     market: [
+      { file: "market_table.glb", x: 7.4, y: 0.22, z: -2.0, scale: 1.0, rotation: 0, collider: { type: "rect", x: 7.4, z: -2.0, w: 1.3, d: 2.2 } },
       { file: "woodland_market_cart.glb", x: 21.0, z: 12.8, scale: 1.0, rotation: -0.35, collider: { type: "rect", x: 21.0, z: 12.8, w: 2.7, d: 2.3 } },
       { file: "tropical_palm.glb", x: -22.2, z: 12.8, scale: 0.8, rotation: 0.3, collider: { type: "circle", x: -22.2, z: 12.8, r: 0.72 } },
       { file: "tropical_fern_cluster.glb", x: 19.5, z: -16.0, scale: 0.85, rotation: 0.8, collider: { type: "circle", x: 19.5, z: -16.0, r: 0.82 } },
@@ -2132,9 +2133,7 @@ function addMarketBench(group, x, z, mats, rotation = 0) {
 }
 
 function addMarketTableSet(group, x, z, mats) {
-  activeGeneratedBlocked.push({ type: "circle", x, z, r: 0.86 });
-  addCylinder(group, 0.72, 0.8, 0.14, mats.wood, x, 0.88, z, 24);
-  addCylinder(group, 0.12, 0.16, 0.78, mats.dark, x, 0.39, z, 12);
+
 
   for (let i = 0; i < 3; i++) {
     const a = i * Math.PI * 2 / 3;
