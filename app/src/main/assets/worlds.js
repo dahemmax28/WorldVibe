@@ -88,7 +88,13 @@ function createWorlds(scene, hemiLight, directionalLight) {
       { file: "rainforest_canopy_tree.glb", x: 14.5, z: 15.2, scale: 0.96, rotation: -0.25, collider: { type: "circle", x: 14.5, z: 15.2, r: 2.2 } },
       { file: "flowering_shrub.glb", x: -12.8, z: -16.0, scale: 0.7, rotation: 0.2, collider: { type: "circle", x: -12.8, z: -16.0, r: 0.9 } },
       { file: "monstera_planter.glb", x: 17.6, z: 4.5, scale: 0.58, rotation: -0.4, collider: { type: "circle", x: 17.6, z: 4.5, r: 0.95 } },
-    { file: "grass_optimized.glb", x: -12.0, z: 12.0, scale: 1.8, rotation: 0 }
+    { file: "grass_optimized.glb", x: -12.0, z: 12.0, scale: 1.8, rotation: 0 },
+    { file: "grass_optimized.glb", x: -15.0, z: 13.0, scale: 1.7, rotation: 0.7 },
+    { file: "grass_optimized.glb", x: -5.0, z: 22.0, scale: 1.9, rotation: 1.4 },
+    { file: "grass_optimized.glb", x: 15.0, z: 22.0, scale: 1.8, rotation: 2.1 },
+    { file: "grass_optimized.glb", x: 24.0, z: 14.0, scale: 1.6, rotation: 0.4 },
+    { file: "grass_optimized.glb", x: -24.0, z: -13.0, scale: 1.8, rotation: 2.7 },
+    { file: "grass_optimized.glb", x: -8.0, z: -15.0, scale: 1.7, rotation: 1.1 }
     ],
     beach: [
       { file: "beach_cabana.glb", x: -17.8, z: 12.2, scale: 0.92, rotation: -0.2, collider: { type: "rect", x: -17.8, z: 12.2, w: 4.4, d: 5.0 } },
