@@ -131,6 +131,10 @@ function createWorlds(scene, hemiLight, directionalLight) {
     const request = new Promise((resolve, reject) => {
       if (typeof THREE.GLTFLoader !== "function") { reject(new Error("GLTFLoader is unavailable for world model " + file)); return; }
       const loader = new THREE.GLTFLoader();
+      if (typeof MeshoptDecoder !== "undefined" &&
+          typeof loader.setMeshoptDecoder === "function") {
+        loader.setMeshoptDecoder(MeshoptDecoder);
+      }
       loader.load("models/world/" + file, (gltf) => {
         if (!gltf || !gltf.scene) { reject(new Error("Invalid WorldVibe world model: " + file)); return; }
         gltf.scene.traverse((node) => {

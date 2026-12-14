@@ -329,8 +329,7 @@
 
 <canvas id="gameCanvas"></canvas>
 
-<!-- Runtime libraries are loaded as classic scripts for Android WebView compatibility.
-     Three.js r148 removed the legacy examples/js files; r147 is the final compatible global build. -->
+<!-- WorldVibe local runtime libraries: no Three.js CDN dependency. -->
 <script>
 (function () {
   function loadScript(url) {
@@ -341,91 +340,65 @@
       script.onload = function () { resolve(url); };
       script.onerror = function () {
         script.remove();
-        reject(new Error('Could not load: ' + url));
+        reject(new Error('Could not load local file: ' + url));
       };
       document.body.appendChild(script);
     });
   }
 
-  async function loadOne(name, urls, required) {
-    var lastError = null;
-    for (var i = 0; i < urls.length; i++) {
-      try {
-        await loadScript(urls[i]);
-        return true;
-      } catch (error) {
-        lastError = error;
-        console.warn('WorldVibe: ' + name + ' CDN failed; trying backup.', error);
-      }
-    }
-    if (required) throw new Error(name + ' could not be loaded. ' + (lastError ? lastError.message : 'No CDN responded.'));
-    console.warn('WorldVibe: optional ' + name + ' is unavailable.');
-    return false;
-  }
-
   async function boot() {
-    // Firebase is optional for the 3D world. If its CDN is unreachable, play locally.
-    await loadOne('Firebase App', [
-      'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js'
-    ], false);
-    if (window.firebase && typeof window.firebase.initializeApp === 'function') {
-      await loadOne('Firebase Realtime Database', [
-        'https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js'
-      ], false);
-      await loadOne('Firebase Authentication', [
-        'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'
-      ], false);
+    // Firebase is optional; the 3D world must work without internet.
+    try {
+      await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+      if (window.firebase && typeof window.firebase.initializeApp === 'function') {
+        await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js');
+        await loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');
+      }
+    } catch (error) {
+      console.warn('WorldVibe: Firebase unavailable; continuing offline.', error);
     }
 
-    // Use a matched legacy global build so the existing THREE.* game files work
-    // without ES modules or import maps in Android WebView.
-    await loadOne('Three.js r147', [
-      'https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js',
-      'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.147.0/three.min.js'
-    ], true);
+    var vendor = './vendor/three-r147/';
+
+    await loadScript(vendor + 'three.min.js');
     if (!window.THREE || typeof window.THREE.WebGLRenderer !== 'function') {
-      throw new Error('Three.js loaded but its global WebGLRenderer was not found.');
+      throw new Error('Local Three.js r147 did not initialize.');
     }
 
-    await loadOne('GLTFLoader r147', [
-      'https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js',
-      'https://unpkg.com/three@0.147.0/examples/js/loaders/GLTFLoader.js'
-    ], true);
+    await loadScript(vendor + 'GLTFLoader.js');
     if (typeof window.THREE.GLTFLoader !== 'function') {
-      throw new Error('GLTFLoader did not attach to THREE.');
+      throw new Error('Local GLTFLoader did not attach to THREE.');
     }
 
-    // A normal Object3D.clone(true) does not rebind SkinnedMesh bones.
-    // SkeletonUtils.clone is required so each player has an independent,
-    // correctly connected skeleton that the procedural walk cycle can animate.
-    await loadOne('SkeletonUtils r147', [
-      'https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/SkeletonUtils.js',
-      'https://unpkg.com/three@0.147.0/examples/js/utils/SkeletonUtils.js'
-    ], true);
-    if (!window.THREE.SkeletonUtils || typeof window.THREE.SkeletonUtils.clone !== 'function') {
-      throw new Error('SkeletonUtils did not attach to THREE. Skinned character animation cannot run.');
+    await loadScript(vendor + 'SkeletonUtils.js');
+    if (!window.THREE.SkeletonUtils ||
+        typeof window.THREE.SkeletonUtils.clone !== 'function') {
+      throw new Error('Local SkeletonUtils did not attach to THREE.');
     }
     window.WorldVibeCloneSkinnedModel = window.THREE.SkeletonUtils.clone;
 
-    var meshoptLoaded = await loadOne('Meshopt decoder', [
-      'https://unpkg.com/meshoptimizer@0.20.0/meshopt_decoder.js',
-      'https://cdn.jsdelivr.net/npm/meshoptimizer@0.20.0/meshopt_decoder.js'
-    ], true);
+    await loadScript(vendor + 'meshopt_decoder.js');
     if (!window.MeshoptDecoder) {
-      throw new Error('MeshoptDecoder did not load. The supplied GLB files require EXT_meshopt_compression decoding.');
+      throw new Error('Local MeshoptDecoder did not load.');
     }
     if (window.MeshoptDecoder.ready) {
       await window.MeshoptDecoder.ready;
     }
 
-    // Existing local game scripts. Keep strict order: helpers -> character -> creator -> world -> engine.
-    var localScripts = ['shaders.js', 'character.js', 'creator.js', 'worlds.js', 'game.js'];
-    for (var j = 0; j < localScripts.length; j++) {
-      await loadScript('./' + localScripts[j]);
+    var localScripts = [
+      'shaders.js',
+      'character.js',
+      'creator.js',
+      'worlds.js',
+      'game.js'
+    ];
+
+    for (var i = 0; i < localScripts.length; i++) {
+      await loadScript('./' + localScripts[i]);
     }
 
     document.documentElement.classList.add('wv-engine-ready');
-    console.info('WorldVibe: 3D engine started successfully.');
+    console.info('WorldVibe: local 3D engine started successfully.');
   }
 
   boot().catch(function (error) {
@@ -433,7 +406,10 @@
     var bootScreen = document.getElementById('gameBootScreen');
     if (bootScreen) bootScreen.classList.add('bootFailed');
     if (window.__worldVibeShowError) {
-      window.__worldVibeShowError('WorldVibe could not start the 3D world.', error && error.stack ? error.stack : String(error));
+      window.__worldVibeShowError(
+        'WorldVibe could not start the 3D world.',
+        error && error.stack ? error.stack : String(error)
+      );
     } else {
       alert('WorldVibe could not start: ' + String(error));
     }
