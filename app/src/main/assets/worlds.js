@@ -1375,6 +1375,53 @@ function createWorlds(scene, hemiLight, directionalLight) {
   ocean.receiveShadow = false;
   worldRoot.add(ocean);
 
+  // Lightweight Solara Bay ocean details.
+  // Reuse the existing wave animation system for mobile performance.
+  function addOceanMotionLine(points, color, opacity, y, speed) {
+    const line = addWaveLine(worldRoot, points, color, opacity, 20);
+    line.position.y = y;
+    activeAnimations.push({
+      type: "wave",
+      mesh: line,
+      speed,
+      baseX: line.position.x
+    });
+    return line;
+  }
+
+  // Soft moving sunlight glints across the surrounding water.
+  const oceanGlints = [
+    [[-57, -43], [-52, -42.5], [-47, -43]],
+    [[-39, 48], [-34, 48.5], [-29, 48]],
+    [[-8, -48], [-2, -47.5], [4, -48]],
+    [[28, 45], [33, 45.5], [38, 45]],
+    [[51, 27], [56, 27.5], [61, 27]],
+    [[-58, 8], [-53, 8.5], [-48, 8]],
+    [[45, -39], [50, -38.5], [55, -39]],
+    [[-47, -48], [-43, -47.5], [-39, -48]]
+  ];
+
+  oceanGlints.forEach((points, i) => {
+    addOceanMotionLine(points, 0xd5f5ed, 0.28, -0.455, 0.22 + i * 0.025);
+  });
+
+  // Small pale foam strokes just outside the island shoreline.
+  const shorelineFoam = [
+    [[-38, -22], [-35, -25], [-31, -27]],
+    [[-17, -36], [-12, -38], [-7, -38.5]],
+    [[12, -36], [17, -34], [21, -32]],
+    [[34, -25], [39, -19], [41, -13]],
+    [[43, 3], [41, 9], [37, 15]],
+    [[28, 29], [22, 33], [16, 35]],
+    [[-7, 37], [-14, 35], [-20, 32]],
+    [[-32, 25], [-38, 19], [-41, 13]],
+    [[-43, -3], [-42, -9], [-40, -15]]
+  ];
+
+  shorelineFoam.forEach((points, i) => {
+    addOceanMotionLine(points, 0xf4eee0, 0.34, -0.245, 0.18 + i * 0.018);
+  });
+
   const islandOuter = [
     [-41, -7], [-38, -20], [-29, -29], [-16, -34], [-1, -36], [14, -33],
     [29, -25], [39, -13], [42, 1], [39, 15], [29, 26], [15, 32],
