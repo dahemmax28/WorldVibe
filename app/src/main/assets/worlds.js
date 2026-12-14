@@ -2101,7 +2101,77 @@ function createWorlds(scene, hemiLight, directionalLight) {
     }
   }
 
-  function buildMarket(group, mats) {
+
+function addMarketBench(group, x, z, mats, rotation = 0) {
+  activeGeneratedBlocked.push({ type: "rect", x, z, w: 2.25, d: 0.92 });
+  const bench = new THREE.Group();
+  bench.position.set(x, 0, z);
+  bench.rotation.y = rotation;
+  group.add(bench);
+
+  // Separate timber slats form the seat.
+  for (let i = 0; i < 5; i++) {
+    addBox(bench, 2.0, 0.075, 0.105, mats.wood, 0, 0.55, -0.22 + i * 0.11, { collider: false });
+  }
+  for (const zz of [-0.2, 0.2]) {
+    addBox(bench, 1.82, 0.09, 0.09, mats.woodDark, 0, 0.43, zz, { collider: false });
+  }
+
+  // Four legs and two sturdy back supports.
+  for (const xx of [-0.78, 0.78]) {
+    for (const zz of [-0.2, 0.2]) {
+      addBox(bench, 0.12, 0.46, 0.12, mats.dark, xx, 0.25, zz, { collider: false });
+    }
+    addBox(bench, 0.11, 0.95, 0.11, mats.woodDark, xx, 0.91, -0.25, { collider: false });
+  }
+
+  // Horizontal backrest slats.
+  for (let i = 0; i < 4; i++) {
+    addBox(bench, 1.72, 0.12, 0.09, mats.wood, 0, 0.68 + i * 0.19, -0.25, { collider: false });
+  }
+}
+
+function addMarketTableSet(group, x, z, mats) {
+  activeGeneratedBlocked.push({ type: "circle", x, z, r: 0.86 });
+  addCylinder(group, 0.72, 0.8, 0.14, mats.wood, x, 0.88, z, 24);
+  addCylinder(group, 0.12, 0.16, 0.78, mats.dark, x, 0.39, z, 12);
+
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3;
+    const cx = x + Math.cos(a) * 1.15;
+    const cz = z + Math.sin(a) * 1.15;
+    activeGeneratedBlocked.push({ type: "rect", x: cx, z: cz, w: 0.92, d: 0.92 });
+
+    const chair = new THREE.Group();
+    chair.position.set(cx, 0, cz);
+    chair.rotation.y = -a;
+    group.add(chair);
+
+    // Slatted wooden seat.
+    for (let j = 0; j < 4; j++) {
+      addBox(chair, 0.76, 0.075, 0.15, mats.wood, 0, 0.57, -0.27 + j * 0.18, { collider: false });
+    }
+    addBox(chair, 0.68, 0.08, 0.58, mats.woodDark, 0, 0.46, 0, { collider: false });
+
+    // Four legs and rear uprights.
+    for (const xx of [-0.28, 0.28]) {
+      for (const zz of [-0.25, 0.25]) {
+        addBox(chair, 0.085, 0.46, 0.085, mats.dark, xx, 0.25, zz, { collider: false });
+      }
+      addBox(chair, 0.09, 0.85, 0.09, mats.woodDark, xx, 0.88, -0.31, { collider: false });
+    }
+
+    // Three separate backrest slats.
+    for (let j = 0; j < 3; j++) {
+      addBox(chair, 0.68, 0.13, 0.085, mats.wood, 0, 0.72 + j * 0.22, -0.31, { collider: false });
+    }
+  }
+
+  addCylinder(group, 0.08, 0.08, 0.2, mats.accent, x, 1.04, z, 10);
+  addSphere(group, 0.13, mats.flowerA, x, 1.2, z, 1, 0.65, 1, 10);
+}
+
+function buildMarket(group, mats) {
     // Emberline Market is a lantern-lit woodland clearing beside a natural
     // stream: a handful of handmade stalls surrounded by trees and mossy rocks.
     addGround(group,mats.grass,64,56,-0.22);
@@ -2139,9 +2209,9 @@ function createWorlds(scene, hemiLight, directionalLight) {
     addMarketStall(group,0.0,-11.0,mats,0x607d69,1);
     addMarketStall(group,12.0,-8.0,mats,0x98734f,2);
     activeGeneratedBlocked.push({type:"rect",x:-13,z:-8.8,w:5.0,d:4.0},{type:"rect",x:0,z:-11,w:5.0,d:4.0},{type:"rect",x:12,z:-8,w:5.0,d:4.0});
-    addBench(group,-7.2,4.5,mats,0.25);
-    addBench(group,5.7,5.8,mats,-0.35);
-    addOutdoorTableSet(group,7.4,-2.0,mats);
+    addMarketBench(group,-7.2,4.5,mats,0.25);
+    addMarketBench(group,5.7,5.8,mats,-0.35);
+    addMarketTableSet(group,7.4,-2.0,mats);
 
     // Lantern strings follow the tree canopy rather than spanning a street.
     const cable=new THREE.CatmullRomCurve3([new THREE.Vector3(-22,7.6,-1),new THREE.Vector3(-13,6.9,1),new THREE.Vector3(-3,7.8,-1),new THREE.Vector3(8,7.0,0),new THREE.Vector3(20,7.7,-2)]);
