@@ -1254,6 +1254,12 @@ function createWorlds(scene, hemiLight, directionalLight) {
     wood: new THREE.MeshStandardMaterial({ color: 0x805b42, roughness: 0.78 }),
     foliage: new THREE.MeshStandardMaterial({ color: 0x39795c, roughness: 0.9 }),
     foliageLight: new THREE.MeshStandardMaterial({ color: 0x78a77a, roughness: 0.9 }),
+    grassPlain: new THREE.MeshStandardMaterial({ color: 0x618d70, roughness: 0.95 }),
+    pathLight: new THREE.MeshStandardMaterial({ color: 0xd6c8ad, roughness: 0.84 }),
+    woodDark: new THREE.MeshStandardMaterial({ color: 0x3b4f4b, roughness: 0.78 }),
+    metal: new THREE.MeshStandardMaterial({ color: 0x5e7e80, roughness: 0.34, metalness: 0.7 }),
+    wallWarm: new THREE.MeshStandardMaterial({ color: 0xe1d8c8, roughness: 0.88 }),
+    accent: new THREE.MeshStandardMaterial({ color: 0x6fd5ca, roughness: 0.4, metalness: 0.28 }),
     emissiveTeal: new THREE.MeshStandardMaterial({ color: 0x6fd5ca, emissive: 0x237e7b, emissiveIntensity: 0.48, roughness: 0.38, metalness: 0.38 }),
     warmLight: new THREE.MeshBasicMaterial({ color: 0xffd89a })
   };
