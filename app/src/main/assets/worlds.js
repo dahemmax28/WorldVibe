@@ -143,7 +143,65 @@ function createWorlds(scene, hemiLight, directionalLight) {
     return request;
   }
 
+  function mountPlazaGrass(root) {
+    getWorldModelTemplate("grass_optimized.glb").then((template) => {
+      if (!root || root.userData.worldVibeDisposed || activeRoot !== root) return;
+
+      template.updateMatrixWorld(true);
+      const sourceMeshes = [];
+      template.traverse((node) => {
+        if (node.isMesh) sourceMeshes.push(node);
+      });
+      if (!sourceMeshes.length) throw new Error("Grass GLB has no meshes.");
+
+      const columns = 50;
+      const rows = 44;
+      const count = columns * rows;
+      let seed = 20261214;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      const dummy = new THREE.Object3D();
+      const placements = [];
+
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < columns; col++) {
+          const x = -30.5 + (col + 0.5) * (61 / columns) + (rand() - 0.5) * 0.22;
+          const z = -26.5 + (row + 0.5) * (53 / rows) + (rand() - 0.5) * 0.22;
+          dummy.position.set(x, 0.003, z);
+          dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+          dummy.scale.setScalar(1.15 + rand() * 0.2);
+          dummy.updateMatrix();
+          placements.push(dummy.matrix.clone());
+        }
+      }
+
+      sourceMeshes.forEach((source, meshIndex) => {
+        const instances = new THREE.InstancedMesh(source.geometry, source.material, count);
+        instances.name = "PulseCommons_Grass_" + meshIndex;
+        instances.castShadow = false;
+        instances.receiveShadow = false;
+        instances.userData.wvSharedModelAsset = true;
+
+        const combined = new THREE.Matrix4();
+        placements.forEach((placement, index) => {
+          combined.multiplyMatrices(placement, source.matrixWorld);
+          instances.setMatrixAt(index, combined);
+        });
+
+        instances.instanceMatrix.needsUpdate = true;
+        instances.computeBoundingSphere();
+        root.add(instances);
+      });
+    }).catch((error) => {
+      console.warn("WorldVibe: Pulse Commons grass could not load:", error);
+    });
+  }
+
   function mountWorldModels(root, room) {
+    if (room === "plaza") mountPlazaGrass(root);
     const layouts = WORLD_MODEL_LAYOUT[room] || [];
     layouts.forEach((descriptor) => {
       // Register the solid footprint immediately, before the GLB finishes
@@ -334,9 +392,6 @@ function createWorlds(scene, hemiLight, directionalLight) {
 
   function createMaterials(theme) {
     const grassTexture = makeSurfaceTexture(asSurfaceCssColor(theme.grass), "#ffffff", 31, 7);
-    const plazaGrassTexture = theme === THEMES.plaza
-      ? makeSurfaceTexture(asSurfaceCssColor(theme.grass), "#ffffff", 31, 7, "grass")
-      : null;
     const stoneTexture = makeSurfaceTexture(asSurfaceCssColor(theme.stone), "#18242a", 51, 8);
     const sandTexture = makeSurfaceTexture(asSurfaceCssColor(theme.sand), "#fff7df", 71, 7);
     const woodTexture = makeSurfaceTexture(asSurfaceCssColor(theme.wood), "#f5dcc0", 91, 6);
@@ -345,7 +400,6 @@ function createWorlds(scene, hemiLight, directionalLight) {
     const roofTexture = makeRoofTexture(theme.roof, 151);
     return {
       grass: new THREE.MeshStandardMaterial({ map: grassTexture.color, bumpMap: grassTexture.bump, bumpScale: 0.045, roughnessMap: grassTexture.roughness, color: 0xffffff, roughness: 0.96 }),
-      plazaGrass: plazaGrassTexture ? new THREE.MeshStandardMaterial({ map: plazaGrassTexture.color, bumpMap: plazaGrassTexture.bump, bumpScale: 0.025, roughnessMap: plazaGrassTexture.roughness, color: 0xffffff, roughness: 0.98 }) : null,
       grassPlain: makeMaterial(theme.grass, 0.95),
       grassLight: makeMaterial(theme.grassLight, 0.94),
       stone: new THREE.MeshStandardMaterial({ map: stoneTexture.color, bumpMap: stoneTexture.bump, bumpScale: 0.034, roughnessMap: stoneTexture.roughness, color: 0xffffff, roughness: 0.9 }),
@@ -1932,7 +1986,7 @@ function createWorlds(scene, hemiLight, directionalLight) {
 
   function buildCommons(group, mats) {
     // Pulse Commons: one continuous, flat grass field.
-    addGround(group, mats.plazaGrass, 62, 54, 0);
+    addGround(group, mats.grassPlain, 62, 54, 0);
     activeInteractions.push({ id: "travel", label: "OPEN WORLD GUIDE", x: 0, z: 10.0, radius: 3.0 });
   }
 
