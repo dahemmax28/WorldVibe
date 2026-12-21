@@ -20,7 +20,7 @@ const PLACE_LABELS = {
 const PLACE_DESCRIPTIONS = {
   home: "Your own home estate, garden and pool",
   solara: "The original connected WorldVibe island with five distinct districts",
-  plaza: "A forest lagoon, waterfall and heartwood gathering grove",
+  plaza: "A premium neon dusk social plaza with a welcome promenade and event stage",
   beach: "A relaxed cove, boardwalk and beach club",
   market: "A lantern-lit woodland market beside a winding stream",
   garden: "A quiet botanical retreat beside the water",
@@ -50,6 +50,7 @@ function createWorlds(scene, hemiLight, directionalLight) {
   let activeBlocked = [];
   let activeGeneratedBlocked = [];
   let activeCollisionSet = [];
+  let activePlazaUpdate = null;
   let activeAnimations = [];
   let activeInteractions = [];
   let activeTheme = null;
@@ -201,7 +202,7 @@ function createWorlds(scene, hemiLight, directionalLight) {
   }
 
   function mountWorldModels(root, room) {
-    if (room === "plaza") mountPlazaGrass(root);
+    if (room === "plaza" && !window.PulseCommons) mountPlazaGrass(root);
     const layouts = WORLD_MODEL_LAYOUT[room] || [];
     layouts.forEach((descriptor) => {
       // Register the solid footprint immediately, before the GLB finishes
@@ -2488,8 +2489,14 @@ function buildMarket(group, mats) {
   function updateTheme(room) {
     const theme = THEMES[room] || THEMES.home;
     activeTheme = theme;
-    scene.background = new THREE.Color(theme.sky);
-    scene.fog = new THREE.FogExp2(theme.fog, theme.fogDensity);
+    if (room === "plaza" && window.PulseCommons) {
+      const sky = window.PulseCommons.sky;
+      scene.background = new THREE.Color(sky.bg);
+      scene.fog = new THREE.FogExp2(sky.fog, sky.fogDensity);
+    } else {
+      scene.background = new THREE.Color(theme.sky);
+      scene.fog = new THREE.FogExp2(theme.fog, theme.fogDensity);
+    }
     hemiLight.color.setHex(theme.hemi);
     hemiLight.groundColor.setHex(theme.groundColor);
     hemiLight.intensity = theme.hemiIntensity;
@@ -2497,6 +2504,10 @@ function buildMarket(group, mats) {
       directionalLight.color.setHex(theme.sun);
       directionalLight.intensity = theme.sunIntensity;
       directionalLight.position.set(theme.sunPosition[0], theme.sunPosition[1], theme.sunPosition[2]);
+    }
+    if (room === "plaza" && window.PulseCommons) {
+      hemiLight.intensity = 0.72;
+      if (directionalLight) directionalLight.intensity = 0.42;
     }
     const tag = document.getElementById("currentPlaceTag");
     if (tag) tag.textContent = PLACE_LABELS[room] || PLACE_LABELS.home;
@@ -2579,8 +2590,9 @@ function buildMarket(group, mats) {
     const mats = room === "solara" ? null : createMaterials(theme);
     activeGeneratedBlocked = [];
     activeBlocked = [];
+    activePlazaUpdate = null;
+    if (!(room === "plaza" && window.PulseCommons)) addWorldSky(root, theme, room);
     activeCollisionSet = [];
-    addWorldSky(root, theme, room);
     activeAnimations = [];
     activeInteractions = [];
 
@@ -2608,11 +2620,17 @@ function buildMarket(group, mats) {
         { type: "rect", x: -13.1, z: -6.8, w: 7.7, d: 8.1 },
         { type: "rect", x: 13, z: 8, w: 8.8, d: 5.0 }
       ];
-    } else if (room === "plaza") {
-      buildCommons(root, mats);
-      activeBoundary = [[-27,-21],[-20,-24],[20,-24],[27,-19],[28,14],[20,22],[-20,22],[-28,14]];
-      activeBlocked = [];
-    } else if (room === "beach") {
+      } else if (room === "plaza") {
+        if (window.PulseCommons) {
+          const pc = window.PulseCommons.build({ group: root, blocked: activeGeneratedBlocked });
+          activeBoundary = pc.boundary;
+          activePlazaUpdate = pc.update;
+        } else {
+          buildCommons(root, mats);
+          activeBoundary = [[-27,-21],[-20,-24],[20,-24],[27,-19],[28,14],[20,22],[-20,22],[-28,14]];
+          activeBlocked = [];
+        }
+      } else if (room === "beach") {
       buildBeach(root, mats);
       activeBoundary = ellipseBoundary(25.3, 21.0, 0, 0, 44);
       activeBlocked = [
@@ -2823,6 +2841,7 @@ function buildMarket(group, mats) {
       const pulse = 1 + Math.sin(time * 0.005) * 0.08;
       activeTargetRing.scale.set(pulse, pulse, pulse);
     }
+    if (activePlazaUpdate) activePlazaUpdate(time);
     activeAnimations.forEach((item) => {
       if (!item.mesh) return;
       if (item.type === "float") item.mesh.position.y = item.base + Math.sin(time * 0.001 * item.speed) * item.amplitude;
