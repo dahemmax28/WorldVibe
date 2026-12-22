@@ -1,4 +1,9 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+}
+
+def signingPath = System.getenv("WV_KEYSTORE_PATH")
+def buildNumber = System.getenv("GITHUB_RUN_NUMBER")
 
 android {
     namespace 'com.worldvibe.game'
@@ -8,8 +13,27 @@ android {
         applicationId 'com.worldvibe.game'
         minSdk 23
         targetSdk 35
-        versionCode 33
+        versionCode buildNumber != null ? buildNumber.toInteger() : 33
         versionName '0.15.0'
+    }
+
+    signingConfigs {
+        release {
+            if (signingPath) {
+                storeFile file(signingPath)
+                storePassword System.getenv("WV_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("WV_KEY_ALIAS")
+                keyPassword System.getenv("WV_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            if (signingPath) {
+                signingConfig signingConfigs.release
+            }
+        }
     }
 }
 

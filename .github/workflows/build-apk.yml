@@ -35,8 +35,29 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build Debug APK
+      - name: Prepare signing key
+        env:
+          WV_KEYSTORE_BASE64: ${{ secrets.WV_KEYSTORE_BASE64 }}
+          WV_KEYSTORE_PASSWORD: ${{ secrets.WV_KEYSTORE_PASSWORD }}
+          WV_KEY_ALIAS: ${{ secrets.WV_KEY_ALIAS }}
+          WV_KEY_PASSWORD: ${{ secrets.WV_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$WV_KEYSTORE_BASE64"
+          test -n "$WV_KEYSTORE_PASSWORD"
+          test -n "$WV_KEY_ALIAS"
+          test -n "$WV_KEY_PASSWORD"
+          echo "$WV_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/worldvibe-release.jks"
+          test -s "$RUNNER_TEMP/worldvibe-release.jks"
+          echo "WV_KEYSTORE_PATH=$RUNNER_TEMP/worldvibe-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed Debug APK
         run: gradle --no-daemon assembleDebug
+
+      - name: Verify APK
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          $ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner verify --verbose app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -52,7 +73,7 @@ jobs:
           tag_name: worldvibe-apk-${{ github.run_number }}
           name: "WorldVibe APK Build #${{ github.run_number }}"
           body: |
-            Automatically built WorldVibe Debug APK.
+            Automatically built signed WorldVibe APK.
             Commit: ${{ github.sha }}
           files: app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true
