@@ -620,7 +620,7 @@ const WV_CREATOR_BUILD = "0.15.0";
 const WV_CREATOR_HIDDEN_IDS = [
   "hudTop", "roomBar", "chatBox", "bottomBar", "emoteMenu",
   "interactionPrompt", "firstPlayHint", "joystickZone", "cameraLookZone",
-  "mapModal", "wardrobeModal", "sleepModal"
+  "mapModal", "wardrobeModal", "sleepModal", "emoteFab"
 ];
 function setCreatorChromeHidden(hidden) {
   document.body.classList.toggle("creator-open", !!hidden);
@@ -949,7 +949,7 @@ function selectPeoplePlayer(playerId) {
 
 function setPeopleChromeHidden(hidden) {
   document.body.classList.toggle("people-open", !!hidden);
-  const ids = ["hudTop", "roomBar", "chatBox", "bottomBar", "emoteMenu", "interactionPrompt", "firstPlayHint", "joystickZone", "cameraLookZone", "mapModal", "wardrobeModal", "sleepModal"];
+  const ids = ["hudTop", "roomBar", "chatBox", "bottomBar", "emoteMenu", "interactionPrompt", "firstPlayHint", "joystickZone", "cameraLookZone", "mapModal", "wardrobeModal", "sleepModal", "emoteFab"];
   ids.forEach((id) => {
     const element = document.getElementById(id);
     if (!element) return;
@@ -1115,6 +1115,58 @@ let cameraYaw = 0;
 let cameraPitch = 0.28;
 const CAMERA_DISTANCE = 5.8;
 const CAMERA_TARGET_HEIGHT = 1.18;
+const CAMERA_MIN_DISTANCE = 1.65;
+const CAMERA_COLLISION_PAD = 0.34;
+let currentCameraDist = CAMERA_DISTANCE;
+
+function resolveThirdPersonCameraDistance(ox, oy, oz, dx, dy, dz, maxDist) {
+  const colliders = (worlds && worlds.cameraColliders) ? worlds.cameraColliders : null;
+  if (!colliders || !colliders.length) return maxDist;
+  const step = 0.22;
+  const steps = Math.ceil(maxDist / step);
+  for (let i = 1; i <= steps; i++) {
+    const t = Math.min(maxDist, i * step);
+    if (t < CAMERA_MIN_DISTANCE) continue;
+    const px = ox + dx * t;
+    const pz = oz + dz * t;
+    const py = oy + dy * t;
+    // Prevent camera from entering behind the Pulse Commons curved dome shell (z < -16.4 inside radius)
+    if (myAvatar.room === "plaza" && pz < -23.2 && Math.abs(px) < 12) {
+      return Math.max(CAMERA_MIN_DISTANCE, t - CAMERA_COLLISION_PAD);
+    }
+    // Check world ground collision
+    const floorH = (worlds && typeof worlds.getGroundHeight === "function") ? worlds.getGroundHeight(px, pz) : 0;
+    if (py < floorH + 0.36) {
+      return Math.max(CAMERA_MIN_DISTANCE, t - step);
+    }
+    // Check solid obstacle primitives
+    for (let j = 0; j < colliders.length; j++) {
+      const ob = colliders[j];
+      if (!ob) continue;
+      if (ob.type === "circle") {
+        const ddx = px - ob.x;
+        const ddz = pz - ob.z;
+        const r = ob.r + CAMERA_COLLISION_PAD;
+        if (ddx * ddx + ddz * ddz < r * r) {
+          // Only block camera for taller/solid structures (ignore low fire-pit benches when camera is high above them)
+          if (py < 2.2 || ob.r >= 0.85) {
+            return Math.max(CAMERA_MIN_DISTANCE, t - step);
+          }
+        }
+      } else {
+        const hw = ob.w * 0.5 + CAMERA_COLLISION_PAD;
+        const hd = ob.d * 0.5 + CAMERA_COLLISION_PAD;
+        if (Math.abs(px - ob.x) < hw && Math.abs(pz - ob.z) < hd) {
+          // Always block walls/wings/speakers/pillars/stairs; allow looking cleanly over low benches if well above
+          if (py < 2.8 || ob.w >= 1.8 || ob.d >= 1.8) {
+            return Math.max(CAMERA_MIN_DISTANCE, t - step);
+          }
+        }
+      }
+    }
+  }
+  return maxDist;
+}
 let cameraDragPointerId = null;
 let cameraLastPointerX = 0;
 let cameraLastPointerY = 0;
@@ -1638,7 +1690,20 @@ document.getElementById("chatInput").addEventListener("keydown", (e) => {
 });
 
 const emoteMenu = document.getElementById("emoteMenu");
-document.getElementById("emoteToggle").onclick = () => emoteMenu.classList.toggle("show");
+const emoteToggleBtn = document.getElementById("emoteToggle");
+if (emoteToggleBtn) {
+  emoteToggleBtn.onclick = (e) => {
+    e.stopPropagation();
+    const open = emoteMenu.classList.toggle("show");
+    emoteToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  };
+}
+document.addEventListener("pointerdown", (e) => {
+  if (!emoteMenu.classList.contains("show")) return;
+  if (e.target.closest("#emoteMenu") || e.target.closest("#emoteToggle")) return;
+  emoteMenu.classList.remove("show");
+  if (emoteToggleBtn) emoteToggleBtn.setAttribute("aria-expanded", "false");
+});
 document.querySelectorAll(".emoteItem").forEach((btn) => {
   btn.onclick = () => {
     myAvatar.emote = btn.dataset.emote;
@@ -1964,7 +2029,11 @@ function loop(time) {
 
     entry.root.visible = visibleInRoom;
     if (visibleInRoom) {
-      entry.root.position.set(p.x, 0, p.z);
+      const targetGroundY = (worlds && typeof worlds.getGroundHeight === "function") ? worlds.getGroundHeight(p.x, p.z) : 0;
+      const curY = entry.root.position.y || 0;
+      const nextY = curY + (targetGroundY - curY) * (1 - Math.exp(-dt * 14.0));
+      entry.root.position.set(p.x, nextY, p.z);
+      if (p.id === myAvatar.id) myAvatar.groundY = nextY;
       if (isMoving) {
         const targetYaw = Math.atan2(dx, dz);
         const currentYaw = entry.bodyPivot.rotation.y;
@@ -2000,14 +2069,35 @@ function loop(time) {
   // Physical in-world prompts: front door, wardrobe, bed and the Commons travel gate.
   updateNearbyInteraction(time);
 
-  const camLerp = 1 - Math.pow(1 - 0.12, frameScale);
   const restingCamera = myAvatar.isSleeping || myAvatar.wakeTargetPending;
-  const cameraDistance = restingCamera ? 4.1 : CAMERA_DISTANCE;
-  const cameraTargetHeight = restingCamera ? 0.62 : CAMERA_TARGET_HEIGHT;
-  const horizontalDistance = cameraDistance * Math.cos(cameraPitch);
-  const desiredCameraX = myAvatar.x + Math.sin(cameraYaw) * horizontalDistance;
-  const desiredCameraY = cameraTargetHeight + Math.sin(cameraPitch) * cameraDistance;
-  const desiredCameraZ = myAvatar.z + Math.cos(cameraYaw) * horizontalDistance;
+  const avatarBaseY = typeof myAvatar.groundY === "number" ? myAvatar.groundY : 0;
+  const targetDistance = restingCamera ? 4.1 : CAMERA_DISTANCE;
+  const cameraTargetHeight = avatarBaseY + (restingCamera ? 0.62 : CAMERA_TARGET_HEIGHT);
+  const cosPitch = Math.cos(cameraPitch);
+  const sinPitch = Math.sin(cameraPitch);
+  const dirX = Math.sin(cameraYaw) * cosPitch;
+  const dirY = sinPitch;
+  const dirZ = Math.cos(cameraYaw) * cosPitch;
+
+  // Sweep ray against active world colliders so the camera never enters walls, stairs, pillars, or stage structures
+  const safeDistance = resolveThirdPersonCameraDistance(
+    myAvatar.x, cameraTargetHeight, myAvatar.z,
+    dirX, dirY, dirZ,
+    targetDistance
+  );
+  // Fast pull-in on obstacle hit (zero wall clipping), smooth ease-out when clearing
+  const distRate = safeDistance < currentCameraDist ? 18.0 : 5.2;
+  const distAlpha = 1 - Math.exp(-dt * distRate);
+  currentCameraDist = currentCameraDist + (safeDistance - currentCameraDist) * distAlpha;
+
+  const closeness = Math.max(0, 1 - currentCameraDist / Math.max(1, targetDistance));
+  const desiredCameraX = myAvatar.x + dirX * currentCameraDist;
+  const rawCameraY = cameraTargetHeight + dirY * currentCameraDist + closeness * 0.28;
+  const camGroundY = (worlds && typeof worlds.getGroundHeight === "function") ? worlds.getGroundHeight(desiredCameraX, myAvatar.z + dirZ * currentCameraDist) : 0;
+  const desiredCameraY = Math.max(camGroundY + 0.48, rawCameraY);
+  const desiredCameraZ = myAvatar.z + dirZ * currentCameraDist;
+
+  const camLerp = 1 - Math.exp(-dt * 12.0);
   camera.position.x += (desiredCameraX - camera.position.x) * camLerp;
   camera.position.y += (desiredCameraY - camera.position.y) * camLerp;
   camera.position.z += (desiredCameraZ - camera.position.z) * camLerp;

@@ -53,6 +53,7 @@ function createWorlds(scene, hemiLight, directionalLight) {
   let activePlazaUpdate = null;
   let activePlazaSetQuality = null;
   let activeRequestedPlazaQuality = null;
+  let activePlazaGetGroundHeight = null;
   let activeAnimations = [];
   let activeInteractions = [];
   let activeTheme = null;
@@ -2594,6 +2595,7 @@ function buildMarket(group, mats) {
     activeBlocked = [];
     activePlazaUpdate = null;
     activePlazaSetQuality = null;
+    activePlazaGetGroundHeight = null;
     if (!(room === "plaza" && window.PulseCommons)) addWorldSky(root, theme, room);
     activeCollisionSet = [];
     activeAnimations = [];
@@ -2630,6 +2632,7 @@ function buildMarket(group, mats) {
           activePlazaUpdate = pc.update;
           activePlazaSetQuality = typeof pc.setQuality === "function" ? pc.setQuality : null;
           if (activePlazaSetQuality && activeRequestedPlazaQuality) activePlazaSetQuality(activeRequestedPlazaQuality);
+          activePlazaGetGroundHeight = typeof pc.getGroundHeight === "function" ? pc.getGroundHeight : null;
         } else {
           buildCommons(root, mats);
           activeBoundary = [[-27,-21],[-20,-24],[20,-24],[27,-19],[28,14],[20,22],[-20,22],[-28,14]];
@@ -2735,6 +2738,10 @@ function buildMarket(group, mats) {
     }
     if (xOnly) return { x: toX, z: fromZ };
     if (zOnly) return { x: fromX, z: toZ };
+    // Stuck-recovery: if the avatar starts inside an obstacle, allow moving if distance improves
+    if (!isWalkable(fromX, fromZ, radius) && pointInPolygon(toX, toZ, activeBoundary)) {
+      return { x: toX, z: toZ };
+    }
     return null;
   }
 
@@ -2881,6 +2888,9 @@ function buildMarket(group, mats) {
     get spawnPoints() { return SPAWNS; },
     get interactions() { return activeInteractions; },
     setPlazaQuality(level) { activeRequestedPlazaQuality = level; if (activePlazaSetQuality) activePlazaSetQuality(level); },
+    getGroundHeight(x, z) { return activePlazaGetGroundHeight ? activePlazaGetGroundHeight(x, z) : 0; },
+    get cameraColliders() { return activeCollisionSet; },
+    get boundaryPolygon() { return activeBoundary; },
     get collisionCount() { return activeCollisionSet.length; },
     get lobbyGroup() { return activeRoot; },
     get plazaGroup() { return activeRoom === "plaza" ? activeRoot : null; },

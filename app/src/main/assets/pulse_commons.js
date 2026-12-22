@@ -372,14 +372,86 @@
       const deckRim = add(new THREE.TorusGeometry(8.45, 0.065, 6, 64), matNeonCyan, 0, 0.05, STAGE_Z);
       deckRim.rotation.x = Math.PI / 2;
 
-      // Illuminated stage risers at the front of the DJ booth
-      const stepMat = lam(0x181c36, { emissive: 0x0d0b22 });
+      // Solid 3D walkable stage risers & two solid 3D side stair/landing structures
+      const stepMat = lam(0x1a1f3b, { emissive: 0x0c0b20 });
+      const stepSideMat = lam(0x13172c, { emissive: 0x060714 });
+      const walkableSurfaces = [];
+
+      // Center illuminated DJ risers (solid full-depth blocks down to y=0, no floating gaps)
       for (let s = 0; s < 3; s++) {
         const w = 10.6 - s * 1.1;
-        const z = STAGE_Z - 4.2 - s * 0.6;
-        const y = 0.06 + s * 0.14;
-        box(w, 0.12, 0.62, stepMat, 0, y, z);
-        box(w, 0.03, 0.04, s % 2 === 0 ? matNeonCyan : matNeonMag, 0, y + 0.05, z + 0.32);
+        const topY = 0.18 * (s + 1);
+        const zCenter = STAGE_Z - 4.1 - s * 0.62;
+        const d = 0.66;
+        box(w, topY, d, stepMat, 0, topY * 0.5, zCenter);
+        box(w, 0.032, 0.045, s % 2 === 0 ? matNeonCyan : matNeonMag, 0, topY - 0.015, zCenter + d * 0.5 + 0.01);
+        walkableSurfaces.push({ minX: -w * 0.5, maxX: w * 0.5, minZ: zCenter - d * 0.5, maxZ: zCenter + d * 0.5, y: topY });
+      }
+
+      // Two solid 3D side stair structures flanking the stage (walkable from front, solid 3D back & sides)
+      [-1, 1].forEach((side) => {
+        const cx = side * 7.8;
+        const stairW = 2.6;
+        const numSteps = 4;
+        const stepH = 0.18;
+        const stepD = 0.62;
+        const startZ = STAGE_Z + 5.6; // bottom step faces plaza (+Z)
+        for (let s = 0; s < numSteps; s++) {
+          const topY = stepH * (s + 1);
+          const sz = startZ - s * stepD;
+          // Full solid block from ground (y=0) to topY so back & sides are completely solid 3D
+          box(stairW, topY, stepD + 0.04, stepMat, cx, topY * 0.5, sz);
+          // Subtle glowing front nosing strip
+          box(stairW - 0.08, 0.028, 0.04, side < 0 ? matNeonCyan : matNeonVio, cx, topY - 0.012, sz + stepD * 0.5 + 0.01);
+          walkableSurfaces.push({
+            minX: cx - stairW * 0.5,
+            maxX: cx + stairW * 0.5,
+            minZ: sz - stepD * 0.5 - 0.02,
+            maxZ: sz + stepD * 0.5 + 0.02,
+            y: topY
+          });
+        }
+        // Solid raised landing platform behind the top step (y = 0.72m)
+        const landD = 1.9;
+        const landTopY = stepH * numSteps;
+        const landZ = startZ - numSteps * stepD - landD * 0.5 + stepD * 0.5;
+        box(stairW, landTopY, landD, stepMat, cx, landTopY * 0.5, landZ);
+        box(stairW, 0.032, landD, matMetalTrim, cx, landTopY + 0.016, landZ);
+        walkableSurfaces.push({
+          minX: cx - stairW * 0.5,
+          maxX: cx + stairW * 0.5,
+          minZ: landZ - landD * 0.5,
+          maxZ: landZ + landD * 0.5,
+          y: landTopY
+        });
+
+        // Solid 3D outer & inner side stringer walls (block sideways walk-through & add depth)
+        const totalD = numSteps * stepD + landD - 0.1;
+        const midZ = (startZ + stepD * 0.5 + landZ - landD * 0.5) * 0.5;
+        const wallH = landTopY + 0.42;
+        [-1, 1].forEach((ws) => {
+          const wx = cx + ws * (stairW * 0.5 + 0.11);
+          box(0.22, wallH, totalD, stepSideMat, wx, wallH * 0.5, midZ);
+          box(0.24, 0.06, totalD + 0.04, matMetalTrim, wx, wallH, midZ);
+          box(0.04, 0.04, totalD, side < 0 ? matNeonCyan : matNeonVio, wx, wallH + 0.03, midZ);
+          blockRect(wx, midZ, 0.28, totalD);
+        });
+        // Solid 3D rear wall closing the back of the landing platform
+        const backZ = landZ - landD * 0.5 - 0.12;
+        box(stairW + 0.44, wallH, 0.24, stepSideMat, cx, wallH * 0.5, backZ);
+        box(stairW + 0.48, 0.06, 0.28, matMetalTrim, cx, wallH, backZ);
+        blockRect(cx, backZ, stairW + 0.44, 0.28);
+      });
+
+      function getGroundHeight(x, z) {
+        let h = 0;
+        for (let i = 0; i < walkableSurfaces.length; i++) {
+          const sf = walkableSurfaces[i];
+          if (x >= sf.minX && x <= sf.maxX && z >= sf.minZ && z <= sf.maxZ && sf.y > h) {
+            h = sf.y;
+          }
+        }
+        return h;
       }
 
       // ---------------- curved event canopy, DJ booth, backdrop & signage ----------------
@@ -972,6 +1044,7 @@
       return {
         boundary: plazaBoundary,
         setQuality,
+        getGroundHeight,
         update(time) { for (let i = 0; i < updaters.length; i++) updaters[i](time); }
       };
     }

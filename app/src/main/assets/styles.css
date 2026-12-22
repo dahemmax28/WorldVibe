@@ -2310,3 +2310,94 @@ body.people-open #gameBootScreen { display:none !important; }
   border-color: #41f2ff;
   color: #41f2ff;
 }
+
+
+/* WorldVibe Separated Emote FAB & Compact Chat Bar */
+.emoteFab {
+  position: fixed;
+  right: 16px;
+  bottom: 72px;
+  z-index: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.emoteFabBtn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(65, 242, 255, 0.45);
+  background: linear-gradient(135deg, rgba(16, 22, 46, 0.90), rgba(54, 24, 84, 0.90));
+  color: #f0fcff;
+  font: 700 11px/1 system-ui, -apple-system, sans-serif;
+  letter-spacing: 0.06em;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+}
+.emoteFabBtn span { color: #41f2ff; font-size: 13px; }
+.emoteFabBtn:active { transform: scale(0.96); }
+
+.emoteMenu.wvEmoteGrid {
+  position: static !important;
+  right: auto !important;
+  bottom: auto !important;
+  display: none;
+  grid-template-columns: repeat(3, 62px);
+  gap: 6px;
+  padding: 8px;
+  border-radius: 14px;
+  background: rgba(10, 14, 30, 0.92);
+  border: 1px solid rgba(143, 107, 255, 0.42);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+}
+.emoteMenu.wvEmoteGrid.show {
+  display: grid !important;
+}
+.wvEmoteBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  cursor: pointer;
+}
+.wvEmoteBtn span { font-size: 20px; line-height: 1.1; }
+.wvEmoteBtn small { font: 600 9px/1 system-ui, sans-serif; color: #cbd5e1; letter-spacing: 0.03em; }
+.wvEmoteBtn:active { background: rgba(65, 242, 255, 0.22); border-color: #41f2ff; }
+
+#bottomBar.wvCompactChat {
+  max-width: min(420px, calc(100vw - 148px));
+  padding: 6px 8px;
+  gap: 6px;
+  border-radius: 999px;
+  background: rgba(10, 14, 28, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+}
+#bottomBar.wvCompactChat #chatInput {
+  padding: 7px 12px;
+  font-size: 13px;
+  border-radius: 999px;
+}
+#bottomBar.wvCompactChat .wvSendBtn {
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 12px;
+  background: linear-gradient(135deg, #2ee6c7, #41f2ff);
+  color: #06131f;
+}
+body.in-lobby .emoteFab { display: none !important; }

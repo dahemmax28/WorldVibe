@@ -312,19 +312,25 @@
 <!-- Chat & Bottom Bar -->
 <div id="chatBox"></div>
 
-<div class="emoteMenu" id="emoteMenu">
-  <button type="button" class="emoteItem" data-emote="💃">💃</button>
-  <button type="button" class="emoteItem" data-emote="👋">👋</button>
-  <button type="button" class="emoteItem" data-emote="❤️">❤️</button>
-  <button type="button" class="emoteItem" data-emote="🔥">🔥</button>
-  <button type="button" class="emoteItem" data-emote="🎉">🎉</button>
-  <button type="button" class="emoteItem" data-emote="😂">😂</button>
+<!-- Dedicated Emote Controls (cleanly separated from Chat) -->
+<div id="emoteFab" class="emoteFab">
+  <div class="emoteMenu wvEmoteGrid" id="emoteMenu" role="menu" aria-label="Character emotes">
+    <button type="button" class="emoteItem wvEmoteBtn" data-emote="💃" role="menuitem"><span>💃</span><small>Dance</small></button>
+    <button type="button" class="emoteItem wvEmoteBtn" data-emote="👋" role="menuitem"><span>👋</span><small>Wave</small></button>
+    <button type="button" class="emoteItem wvEmoteBtn" data-emote="❤️" role="menuitem"><span>❤️</span><small>Love</small></button>
+    <button type="button" class="emoteItem wvEmoteBtn" data-emote="🔥" role="menuitem"><span>🔥</span><small>Fire</small></button>
+    <button type="button" class="emoteItem wvEmoteBtn" data-emote="🎉" role="menuitem"><span>🎉</span><small>Party</small></button>
+    <button type="button" class="emoteItem wvEmoteBtn" data-emote="😂" role="menuitem"><span>😂</span><small>Laugh</small></button>
+  </div>
+  <button type="button" class="emoteFabBtn" id="emoteToggle" aria-label="Open emotes" aria-expanded="false">
+    <span aria-hidden="true">✦</span><small>EMOTES</small>
+  </button>
 </div>
 
-<div id="bottomBar">
-  <input type="text" id="chatInput" placeholder="Message එකක් type කරන්න..." maxlength="80" />
-  <button type="button" class="iconBtn" id="sendBtn">Send</button>
-  <button type="button" class="iconBtn" id="emoteToggle" style="background:#ff4ecd;">😊</button>
+<!-- Compact Chat Bar (messages only, separate from emotes) -->
+<div id="bottomBar" class="wvCompactChat">
+  <input type="text" id="chatInput" placeholder="Type a message..." maxlength="80" autocomplete="off" />
+  <button type="button" class="iconBtn wvSendBtn" id="sendBtn">Send</button>
 </div>
 
 <!-- Developer-only FPS & Graphics Profile Overlay (hidden by default; toggle with F3 or ?dev=1) -->
