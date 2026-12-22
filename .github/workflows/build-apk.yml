@@ -52,6 +52,10 @@ jobs:
           echo "WV_KEYSTORE_PATH=$RUNNER_TEMP/worldvibe-release.jks" >> "$GITHUB_ENV"
 
       - name: Build signed Debug APK
+        env:
+          WV_KEYSTORE_PASSWORD: ${{ secrets.WV_KEYSTORE_PASSWORD }}
+          WV_KEY_ALIAS: ${{ secrets.WV_KEY_ALIAS }}
+          WV_KEY_PASSWORD: ${{ secrets.WV_KEY_PASSWORD }}
         run: gradle --no-daemon assembleDebug
 
       - name: Verify APK
