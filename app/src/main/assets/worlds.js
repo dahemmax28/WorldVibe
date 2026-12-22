@@ -51,6 +51,8 @@ function createWorlds(scene, hemiLight, directionalLight) {
   let activeGeneratedBlocked = [];
   let activeCollisionSet = [];
   let activePlazaUpdate = null;
+  let activePlazaSetQuality = null;
+  let activeRequestedPlazaQuality = null;
   let activeAnimations = [];
   let activeInteractions = [];
   let activeTheme = null;
@@ -2591,6 +2593,7 @@ function buildMarket(group, mats) {
     activeGeneratedBlocked = [];
     activeBlocked = [];
     activePlazaUpdate = null;
+    activePlazaSetQuality = null;
     if (!(room === "plaza" && window.PulseCommons)) addWorldSky(root, theme, room);
     activeCollisionSet = [];
     activeAnimations = [];
@@ -2622,9 +2625,11 @@ function buildMarket(group, mats) {
       ];
       } else if (room === "plaza") {
         if (window.PulseCommons) {
-          const pc = window.PulseCommons.build({ group: root, blocked: activeGeneratedBlocked });
+          const pc = window.PulseCommons.build({ group: root, blocked: activeGeneratedBlocked, interactions: activeInteractions, quality: activeRequestedPlazaQuality || "BALANCED" });
           activeBoundary = pc.boundary;
           activePlazaUpdate = pc.update;
+          activePlazaSetQuality = typeof pc.setQuality === "function" ? pc.setQuality : null;
+          if (activePlazaSetQuality && activeRequestedPlazaQuality) activePlazaSetQuality(activeRequestedPlazaQuality);
         } else {
           buildCommons(root, mats);
           activeBoundary = [[-27,-21],[-20,-24],[20,-24],[27,-19],[28,14],[20,22],[-20,22],[-28,14]];
@@ -2875,6 +2880,7 @@ function buildMarket(group, mats) {
     get targetRing() { return activeTargetRing; },
     get spawnPoints() { return SPAWNS; },
     get interactions() { return activeInteractions; },
+    setPlazaQuality(level) { activeRequestedPlazaQuality = level; if (activePlazaSetQuality) activePlazaSetQuality(level); },
     get collisionCount() { return activeCollisionSet.length; },
     get lobbyGroup() { return activeRoot; },
     get plazaGroup() { return activeRoom === "plaza" ? activeRoot : null; },

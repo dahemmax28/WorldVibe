@@ -327,6 +327,21 @@
   <button type="button" class="iconBtn" id="emoteToggle" style="background:#ff4ecd;">😊</button>
 </div>
 
+<!-- Developer-only FPS & Graphics Profile Overlay (hidden by default; toggle with F3 or ?dev=1) -->
+<div id="wvDevOverlay" class="wvDevOverlay" hidden aria-live="off">
+  <div class="wvDevHeader">
+    <span>WORLDVIBE PERF</span>
+    <button type="button" id="wvDevClose" aria-label="Hide performance overlay">×</button>
+  </div>
+  <div class="wvDevMetrics" id="wvDevMetrics"></div>
+  <div class="wvDevProfiles" id="wvDevProfiles">
+    <button type="button" data-gfx="LOW">LOW</button>
+    <button type="button" data-gfx="BALANCED">BAL</button>
+    <button type="button" data-gfx="HIGH">HIGH</button>
+    <button type="button" data-gfx="AUTO">AUTO</button>
+  </div>
+</div>
+
 <canvas id="gameCanvas"></canvas>
 
 <!-- WorldVibe local runtime libraries: no Three.js CDN dependency. -->

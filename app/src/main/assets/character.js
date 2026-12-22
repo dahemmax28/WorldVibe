@@ -20,6 +20,19 @@ const WV_HAIR_COLOR_IDS = ["natural", "espresso", "raven", "auburn", "honey", "s
 const WV_APPEARANCE_TEXTURE_CACHE = new Map();
 const WV_APPEARANCE_TEXTURE_LOADER = new THREE.TextureLoader();
 
+// Reusable scratch math objects to eliminate per-frame GC pressure on mobile WebView
+const _wvV1 = new THREE.Vector3();
+const _wvV2 = new THREE.Vector3();
+const _wvV3 = new THREE.Vector3();
+const _wvV4 = new THREE.Vector3();
+const _wvAxis = new THREE.Vector3();
+const _wvUp = new THREE.Vector3();
+const _wvSide = new THREE.Vector3();
+const _wvForward = new THREE.Vector3();
+const _wvQ1 = new THREE.Quaternion();
+const _wvQ2 = new THREE.Quaternion();
+const _wvQ3 = new THREE.Quaternion();
+
 function makeTextSprite(text, bgColor, textColor, scaleX = 2.2, scaleY = 0.55) {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -218,33 +231,35 @@ function getGlbBone(entry, name) {
   ) || null;
 }
 
-function getWorldBonePosition(entry, name) {
+function getWorldBonePosition(entry, name, outVec) {
   const bone = getGlbBone(entry, name);
   if (!bone || !entry.activeGlb) return null;
-  entry.activeGlb.updateMatrixWorld(true);
-  return bone.getWorldPosition(new THREE.Vector3());
+  const target = outVec || new THREE.Vector3();
+  return bone.getWorldPosition(target);
 }
 
 function getCharacterRigAxes(entry) {
-  const leftClavicle = getWorldBonePosition(entry, "Bip01 L Clavicle");
-  const rightClavicle = getWorldBonePosition(entry, "Bip01 R Clavicle");
-  const pelvis = getWorldBonePosition(entry, "Bip01 Pelvis");
-  const spine2 = getWorldBonePosition(entry, "Bip01 Spine2");
-  const head = getWorldBonePosition(entry, "Bip01 Head");
-  const nose = getWorldBonePosition(entry, "Bip01 MNose");
+  entry.activeGlb.updateMatrixWorld(true);
+  const pelvis = getWorldBonePosition(entry, "Bip01 Pelvis", _wvV1);
+  const spine2 = getWorldBonePosition(entry, "Bip01 Spine2", _wvV2);
+  if (pelvis && spine2) _wvUp.copy(spine2).sub(pelvis).normalize();
+  else _wvUp.set(0, 1, 0);
 
-  const up = pelvis && spine2 ? spine2.sub(pelvis).normalize() : new THREE.Vector3(0, 1, 0);
-  let forward = head && nose ? nose.sub(head) : new THREE.Vector3(0, 0, 1);
-  forward.addScaledVector(up, -forward.dot(up)).normalize();
-  if (forward.lengthSq() < 0.5) forward.set(0, 0, 1);
+  const head = getWorldBonePosition(entry, "Bip01 Head", _wvV1);
+  const nose = getWorldBonePosition(entry, "Bip01 MNose", _wvV2);
+  if (head && nose) _wvForward.copy(nose).sub(head);
+  else _wvForward.set(0, 0, 1);
+  _wvForward.addScaledVector(_wvUp, -_wvForward.dot(_wvUp)).normalize();
+  if (_wvForward.lengthSq() < 0.5) _wvForward.set(0, 0, 1);
 
-  let side = leftClavicle && rightClavicle
-    ? leftClavicle.sub(rightClavicle)
-    : new THREE.Vector3(1, 0, 0);
-  side.addScaledVector(up, -side.dot(up));
-  side.addScaledVector(forward, -side.dot(forward)).normalize();
-  if (side.lengthSq() < 0.5) side.crossVectors(up, forward).normalize();
-  return { side: side.normalize(), up: up.normalize(), forward: forward.normalize() };
+  const leftClav = getWorldBonePosition(entry, "Bip01 L Clavicle", _wvV1);
+  const rightClav = getWorldBonePosition(entry, "Bip01 R Clavicle", _wvV2);
+  if (leftClav && rightClav) _wvSide.copy(leftClav).sub(rightClav);
+  else _wvSide.set(1, 0, 0);
+  _wvSide.addScaledVector(_wvUp, -_wvSide.dot(_wvUp));
+  _wvSide.addScaledVector(_wvForward, -_wvSide.dot(_wvForward)).normalize();
+  if (_wvSide.lengthSq() < 0.5) _wvSide.crossVectors(_wvUp, _wvForward).normalize();
+  return { side: _wvSide.normalize(), up: _wvUp.normalize(), forward: _wvForward.normalize() };
 }
 
 function alignBoneToWorldDirection(entry, boneName, childName, desiredWorldDirection) {
@@ -270,31 +285,31 @@ function rotateBoneAroundWorldAxis(entry, boneName, axisWorld, angle) {
   if (Math.abs(angle) < 0.00001) return;
   const bone = getGlbBone(entry, boneName);
   if (!bone || !bone.parent || !entry.activeGlb) return;
-  entry.activeGlb.updateMatrixWorld(true);
-  const parentWorld = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-  const axisLocalToParent = axisWorld.clone().applyQuaternion(parentWorld.clone().invert()).normalize();
-  const delta = new THREE.Quaternion().setFromAxisAngle(axisLocalToParent, angle);
-  bone.quaternion.premultiply(delta).normalize();
+  bone.parent.updateWorldMatrix(true, false);
+  bone.parent.getWorldQuaternion(_wvQ1).invert();
+  _wvAxis.copy(axisWorld).applyQuaternion(_wvQ1).normalize();
+  _wvQ2.setFromAxisAngle(_wvAxis, angle);
+  bone.quaternion.premultiply(_wvQ2).normalize();
   bone.updateMatrix();
-  entry.activeGlb.updateMatrixWorld(true);
+  bone.updateMatrixWorld(false);
 }
 
 function rotateBoneAroundWorldAxes(entry, boneName, rotations) {
   const bone = getGlbBone(entry, boneName);
   if (!bone || !bone.parent || !entry.activeGlb || !rotations || !rotations.length) return;
-  entry.activeGlb.updateMatrixWorld(true);
-  const parentWorld = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-  const parentInverse = parentWorld.clone().invert();
-  for (const item of rotations) {
+  bone.parent.updateWorldMatrix(true, false);
+  bone.parent.getWorldQuaternion(_wvQ1).invert();
+  for (let i = 0; i < rotations.length; i++) {
+    const item = rotations[i];
     const axisWorld = item[0];
     const angle = item[1];
     if (!axisWorld || Math.abs(angle) < 0.00001) continue;
-    const axisLocalToParent = axisWorld.clone().applyQuaternion(parentInverse).normalize();
-    const delta = new THREE.Quaternion().setFromAxisAngle(axisLocalToParent, angle);
-    bone.quaternion.premultiply(delta).normalize();
+    _wvAxis.copy(axisWorld).applyQuaternion(_wvQ1).normalize();
+    _wvQ2.setFromAxisAngle(_wvAxis, angle);
+    bone.quaternion.premultiply(_wvQ2).normalize();
   }
   bone.updateMatrix();
-  entry.activeGlb.updateMatrixWorld(true);
+  bone.updateMatrixWorld(false);
 }
 
 function updateGlbSkeletonMatrices(entry) {
@@ -409,11 +424,12 @@ function animateGlbBones(entry, time, movedDistance, deltaSeconds, activeEmote) 
 
   // Restore the exact bind/standing pose, then layer this frame's gait on top.
   // This prevents accumulated quaternion drift over long play sessions.
-  Object.values(entry.glbBones).forEach((bone) => {
+  const boneList = entry.glbBoneList || (entry.glbBoneList = Object.values(entry.glbBones));
+  for (let i = 0; i < boneList.length; i++) {
+    const bone = boneList[i];
     if (bone.userData.worldVibeRestQuaternion) bone.quaternion.copy(bone.userData.worldVibeRestQuaternion);
     if (bone.userData.worldVibeRestScale) bone.scale.copy(bone.userData.worldVibeRestScale);
-  });
-  updateGlbSkeletonMatrices(entry);
+  }
 
   // Smooth the animation speed independently from player translation. The
   // cycle phase itself still advances from actual distance, so the feet do not
@@ -549,18 +565,22 @@ function animateGlbBones(entry, time, movedDistance, deltaSeconds, activeEmote) 
   // Seated pose for the Willowglass lounge chair. Bones are reset to their
   // authored standing transforms at the start of each frame, so this pose is
   // deterministic and blends cleanly back to standing when the player moves.
-  if (sitting) {
-    rotateBoneAroundWorldAxes(entry, "Bip01 L Thigh", [[side, -1.10], [forward, -0.04]]);
-    rotateBoneAroundWorldAxes(entry, "Bip01 R Thigh", [[side, -1.10], [forward, 0.04]]);
-    rotateBoneAroundWorldAxis(entry, "Bip01 L Calf", side, 1.26);
-    rotateBoneAroundWorldAxis(entry, "Bip01 R Calf", side, 1.26);
-    rotateBoneAroundWorldAxes(entry, "Bip01 L Foot", [[side, -0.20]]);
-    rotateBoneAroundWorldAxes(entry, "Bip01 R Foot", [[side, -0.20]]);
-    rotateBoneAroundWorldAxes(entry, "Bip01 L UpperArm", [[side, 0.18], [forward, 0.12]]);
-    rotateBoneAroundWorldAxes(entry, "Bip01 R UpperArm", [[side, 0.18], [forward, -0.12]]);
-    rotateBoneAroundWorldAxes(entry, "Bip01 L Forearm", [[side, -0.78]]);
-    rotateBoneAroundWorldAxes(entry, "Bip01 R Forearm", [[side, -0.78]]);
-    rotateBoneAroundWorldAxis(entry, "Bip01 Spine2", side, -0.025 + Math.sin(time * 0.0015) * 0.006);
+  const sitTarget = sitting ? 1 : 0;
+  const sitAlpha = 1 - Math.exp(-dt * 6.5);
+  entry.sitBlend = THREE.MathUtils.clamp((entry.sitBlend || 0) + (sitTarget - (entry.sitBlend || 0)) * sitAlpha, 0, 1);
+  const sitBlend = entry.sitBlend;
+  if (sitBlend > 0.005) {
+    rotateBoneAroundWorldAxes(entry, "Bip01 L Thigh", [[side, -1.10 * sitBlend], [forward, -0.04 * sitBlend]]);
+    rotateBoneAroundWorldAxes(entry, "Bip01 R Thigh", [[side, -1.10 * sitBlend], [forward, 0.04 * sitBlend]]);
+    rotateBoneAroundWorldAxis(entry, "Bip01 L Calf", side, 1.26 * sitBlend);
+    rotateBoneAroundWorldAxis(entry, "Bip01 R Calf", side, 1.26 * sitBlend);
+    rotateBoneAroundWorldAxes(entry, "Bip01 L Foot", [[side, -0.20 * sitBlend]]);
+    rotateBoneAroundWorldAxes(entry, "Bip01 R Foot", [[side, -0.20 * sitBlend]]);
+    rotateBoneAroundWorldAxes(entry, "Bip01 L UpperArm", [[side, 0.18 * sitBlend], [forward, 0.12 * sitBlend]]);
+    rotateBoneAroundWorldAxes(entry, "Bip01 R UpperArm", [[side, 0.18 * sitBlend], [forward, -0.12 * sitBlend]]);
+    rotateBoneAroundWorldAxes(entry, "Bip01 L Forearm", [[side, -0.78 * sitBlend]]);
+    rotateBoneAroundWorldAxes(entry, "Bip01 R Forearm", [[side, -0.78 * sitBlend]]);
+    rotateBoneAroundWorldAxis(entry, "Bip01 Spine2", side, (-0.025 + Math.sin(time * 0.0015) * 0.006) * sitBlend);
   }
 
   // Social emotes use the actual imported skeleton rather than only floating
@@ -597,9 +617,11 @@ function animateGlbBones(entry, time, movedDistance, deltaSeconds, activeEmote) 
   const flight2 = gaitSegmentPulse(phase, 0.86, 1.00);
   const flightPulse = Math.max(flight1, flight2);
   const runBob = 0.002 + 0.044 * flightPulse - 0.006 * Math.max(leftSupport, rightSupport) * (1 - flightPulse);
-  entry.bodyPivot.position.x = sitting ? 0 : supportBalance * 0.010 * blend;
-  entry.bodyPivot.position.y = sitting ? -0.12 : 0.002 + THREE.MathUtils.lerp(walkBob, runBob, runBlend) * blend;
-  entry.bodyPivot.position.z = sitting ? 0 : Math.sin(phaseAngle) * 0.0035 * blend;
+  const standBobY = 0.002 + THREE.MathUtils.lerp(walkBob, runBob, runBlend) * blend;
+  const seatOffsetY = (entry.currentAvatar && typeof entry.currentAvatar.seatY === "number") ? entry.currentAvatar.seatY : -0.12;
+  entry.bodyPivot.position.x = THREE.MathUtils.lerp(supportBalance * 0.010 * blend, 0, sitBlend);
+  entry.bodyPivot.position.y = THREE.MathUtils.lerp(standBobY, seatOffsetY, sitBlend);
+  entry.bodyPivot.position.z = THREE.MathUtils.lerp(Math.sin(phaseAngle) * 0.0035 * blend, 0, sitBlend);
 
   updateGlbSkeletonMatrices(entry);
 }
@@ -851,6 +873,7 @@ function syncGlbModel(entry, p) {
     entry.activeGlb = clone;
     entry.activeGlbType = targetType;
     entry.glbBones = cacheGlbBones(clone);
+    entry.glbBoneList = Object.values(entry.glbBones);
     const requiredBones = [
       "Bip01 Head", "Bip01 Pelvis", "Bip01 Spine2",
       "Bip01 L Clavicle", "Bip01 R Clavicle",

@@ -142,7 +142,10 @@ let myAvatar = {
   emote: "",
   emoteTime: 0,
   isSleeping: false,
-  isSitting: false
+  isSitting: false,
+  seatId: "",
+  seatY: -0.12,
+  yaw: 0
 };
 
 const players = {};
@@ -214,6 +217,8 @@ function syncMyState() {
     outfit: myAvatar.outfit,
     hairColorId: myAvatar.hairColorId || "natural",
     isSitting: !!myAvatar.isSitting,
+    seatId: myAvatar.seatId || "",
+    yaw: Number((myAvatar.yaw || 0).toFixed(2)),
     room: myAvatar.room,
     worldId: getAvatarWorldChannel(myAvatar),
     district: getAvatarWorldChannel(myAvatar),
@@ -1277,7 +1282,10 @@ function finishSceneEntry(roomId, spawn, welcomeText) {
   chatBox.innerHTML = "";
   if (welcomeText) addChatMessage("WorldVibe", welcomeText);
   syncMyState();
-  if (roomId === "plaza") showFirstPlayHint();
+  if (roomId === "plaza") {
+    if (typeof wvGfxProfile !== "undefined" && worlds && typeof worlds.setPlazaQuality === "function") worlds.setPlazaQuality(wvGfxProfile);
+    showFirstPlayHint();
+  }
 }
 
 function goToDestination(targetRoom) {
@@ -1472,27 +1480,44 @@ function closeWardrobe() {
 document.getElementById("closeWardrobeBtn").onclick = closeWardrobe;
 document.getElementById("wardrobeModal").addEventListener("click", (e) => { if (e.target.id === "wardrobeModal") closeWardrobe(); });
 
-function beginSitting() {
+let activeSeat = null;
+
+function beginSitting(seat) {
   resetJoystick();
   autoWalkPath = []; autoWalkPathIndex = 0;
   myAvatar.isSleeping = false;
   myAvatar.isSitting = true;
-  myAvatar.x = myAvatar.targetX = 10.6;
-  myAvatar.z = myAvatar.targetZ = 2.55;
+  const isCustomSeat = !!(seat && typeof seat.seatX === "number" && typeof seat.seatZ === "number");
+  activeSeat = isCustomSeat ? seat : {
+    id: "sitLounge",
+    seatX: 10.6, seatZ: 2.55, seatY: -0.12,
+    facingYaw: 0, standX: 10.6, standZ: 3.55
+  };
+  myAvatar.seatId = activeSeat.id || "sitLounge";
+  myAvatar.seatY = typeof activeSeat.seatY === "number" ? activeSeat.seatY : -0.12;
+  myAvatar.x = myAvatar.targetX = activeSeat.seatX;
+  myAvatar.z = myAvatar.targetZ = activeSeat.seatZ;
+  myAvatar.yaw = typeof activeSeat.facingYaw === "number" ? activeSeat.facingYaw : 0;
   myAvatar.moveSpeed = 0;
   const entry = characterMeshes[myAvatar.id];
-  if (entry && entry.bodyPivot) entry.bodyPivot.rotation.y = 0;
+  if (entry && entry.bodyPivot) entry.bodyPivot.rotation.y = myAvatar.yaw;
   if (worlds.targetRing) worlds.targetRing.position.set(myAvatar.x, 0.095, myAvatar.z);
   syncMyState();
 }
 
 function standFromChair() {
+  const standX = activeSeat && typeof activeSeat.standX === "number" ? activeSeat.standX : 10.6;
+  const standZ = activeSeat && typeof activeSeat.standZ === "number" ? activeSeat.standZ : 3.55;
+  const exitYaw = activeSeat && typeof activeSeat.exitYaw === "number" ? activeSeat.exitYaw : 0;
   myAvatar.isSitting = false;
-  myAvatar.x = myAvatar.targetX = 10.6;
-  myAvatar.z = myAvatar.targetZ = 3.55;
+  myAvatar.seatId = "";
+  myAvatar.yaw = exitYaw;
+  activeSeat = null;
+  myAvatar.x = myAvatar.targetX = standX;
+  myAvatar.z = myAvatar.targetZ = standZ;
   myAvatar.moveSpeed = 0;
   const entry = characterMeshes[myAvatar.id];
-  if (entry && entry.bodyPivot) entry.bodyPivot.rotation.y = 0;
+  if (entry && entry.bodyPivot) entry.bodyPivot.rotation.y = exitYaw;
   if (worlds.targetRing) worlds.targetRing.position.set(myAvatar.x, 0.095, myAvatar.z);
   syncMyState();
 }
@@ -1543,8 +1568,12 @@ document.getElementById("interactBtn").onclick = () => {
   else if (action === "exitHome") exitPrivateHome();
   else if (action === "wardrobe") openWardrobe();
   else if (action === "sleep") beginRest();
-  else if (action === "sitLounge") beginSitting();
+  else if (action === "sitLounge") beginSitting(null);
   else if (action === "standUp") standFromChair();
+  else if (action && action.startsWith("pc_")) {
+    const seatObj = (worlds.interactions || []).find((item) => item.id === action && item.type === "seat");
+    if (seatObj) beginSitting(seatObj);
+  }
   else if (action === "travel") openDestinationDirectory();
 };
 
@@ -1620,6 +1649,179 @@ document.querySelectorAll(".emoteItem").forEach((btn) => {
 });
 
 // =========================================================================
+// ADAPTIVE GRAPHICS QUALITY (LOW / BALANCED / HIGH) & DEV FPS OVERLAY
+// =========================================================================
+const WV_GFX_STORAGE_KEY = "worldvibe_gfx_profile_v1";
+const WV_GRAPHICS_PROFILES = {
+  LOW:      { pixelCap: 1.0,  shadows: false, shadowSize: 512,  far: 150 },
+  BALANCED: { pixelCap: 1.25, shadows: true,  shadowSize: 1024, far: 175 },
+  HIGH:     { pixelCap: 1.85, shadows: true,  shadowSize: 2048, far: 190 }
+};
+const WV_GFX_ORDER = ["LOW", "BALANCED", "HIGH"];
+let wvGfxMode = "AUTO";
+try {
+  const savedGfx = localStorage.getItem(WV_GFX_STORAGE_KEY);
+  if (savedGfx === "LOW" || savedGfx === "BALANCED" || savedGfx === "HIGH" || savedGfx === "AUTO") wvGfxMode = savedGfx;
+} catch (e) {}
+
+let wvGfxProfile = (wvGfxMode !== "AUTO")
+  ? wvGfxMode
+  : (worldVibeMobile ? (worldVibeMemory >= 6 ? "HIGH" : "BALANCED") : "HIGH");
+
+function applyGraphicsProfile(profile, isManual) {
+  const next = WV_GRAPHICS_PROFILES[profile] ? profile : "BALANCED";
+  wvGfxProfile = next;
+  const cfg = WV_GRAPHICS_PROFILES[next];
+  const dpr = Math.min(window.devicePixelRatio || 1, cfg.pixelCap);
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = cfg.shadows;
+  dirLight.castShadow = cfg.shadows;
+  if (cfg.shadows && dirLight.shadow && dirLight.shadow.mapSize.width !== cfg.shadowSize) {
+    dirLight.shadow.mapSize.set(cfg.shadowSize, cfg.shadowSize);
+    if (dirLight.shadow.map) { dirLight.shadow.map.dispose(); dirLight.shadow.map = null; }
+  }
+  camera.far = cfg.far;
+  camera.updateProjectionMatrix();
+  if (worlds && typeof worlds.setPlazaQuality === "function") worlds.setPlazaQuality(next);
+  syncDevProfileButtons();
+  if (isManual) console.info("WorldVibe graphics profile set to", next);
+}
+
+const wvDevOverlayEl = document.getElementById("wvDevOverlay");
+const wvDevMetricsEl = document.getElementById("wvDevMetrics");
+const wvDevProfilesEl = document.getElementById("wvDevProfiles");
+let wvDevOverlayEnabled = false;
+try {
+  if (/[?&]dev=1\b/.test(window.location.search)) wvDevOverlayEnabled = true;
+} catch (e) {}
+
+function syncDevProfileButtons() {
+  if (!wvDevProfilesEl) return;
+  wvDevProfilesEl.querySelectorAll("button[data-gfx]").forEach((btn) => {
+    const val = btn.dataset.gfx;
+    btn.classList.toggle("active", val === (wvGfxMode === "AUTO" ? "AUTO" : wvGfxProfile));
+  });
+}
+
+function setDevOverlayVisible(visible) {
+  wvDevOverlayEnabled = !!visible;
+  if (wvDevOverlayEl) wvDevOverlayEl.hidden = !wvDevOverlayEnabled;
+  syncDevProfileButtons();
+}
+
+if (document.getElementById("wvDevClose")) {
+  document.getElementById("wvDevClose").onclick = () => setDevOverlayVisible(false);
+}
+if (wvDevProfilesEl) {
+  wvDevProfilesEl.querySelectorAll("button[data-gfx]").forEach((btn) => {
+    btn.onclick = () => {
+      const val = btn.dataset.gfx;
+      wvGfxMode = val;
+      try { localStorage.setItem(WV_GFX_STORAGE_KEY, val); } catch (e) {}
+      if (val === "AUTO") {
+        applyGraphicsProfile(worldVibeMobile ? (worldVibeMemory >= 6 ? "HIGH" : "BALANCED") : "HIGH", true);
+      } else {
+        applyGraphicsProfile(val, true);
+      }
+      syncDevProfileButtons();
+    };
+  });
+}
+window.addEventListener("keydown", (event) => {
+  if (event.key === "F3") {
+    event.preventDefault();
+    setDevOverlayVisible(!wvDevOverlayEnabled);
+  }
+});
+window.WorldVibeDev = {
+  toggleOverlay: () => setDevOverlayVisible(!wvDevOverlayEnabled),
+  setProfile: (p) => {
+    if (WV_GRAPHICS_PROFILES[p]) { wvGfxMode = p; applyGraphicsProfile(p, true); }
+    else if (p === "AUTO") { wvGfxMode = "AUTO"; applyGraphicsProfile("BALANCED", true); }
+  },
+  getStats: () => ({ ...wvPerfSnapshot, profile: wvGfxProfile, mode: wvGfxMode })
+};
+
+// Apply initial profile (defaults to BALANCED on Galaxy A05-class Android)
+applyGraphicsProfile(wvGfxProfile, false);
+setDevOverlayVisible(wvDevOverlayEnabled);
+
+// Rolling performance window & sustained auto-scaling (no frame-by-frame thrashing)
+const wvFrameSamples = [];
+const WV_PERF_MAX_SAMPLES = 90;
+let wvPerfLastOverlayUpdate = 0;
+let wvPerfLastAutoSwitch = 0;
+const wvBootPerfTime = performance.now();
+let wvPerfSnapshot = { fps: 0, avgFps: 0, minFps: 0, frameMs: 0, calls: 0, triangles: 0, avatars: 0, memoryMB: null };
+
+function updatePerfMonitor(time, dtSeconds) {
+  const ms = dtSeconds * 1000;
+  if (ms > 0 && ms < 5000) {
+    wvFrameSamples.push(ms);
+    if (wvFrameSamples.length > WV_PERF_MAX_SAMPLES) wvFrameSamples.shift();
+  }
+  if (time - wvPerfLastOverlayUpdate < 500) return;
+  wvPerfLastOverlayUpdate = time;
+  if (!wvFrameSamples.length) return;
+
+  let sum = 0, maxMs = 0;
+  for (let i = 0; i < wvFrameSamples.length; i++) {
+    sum += wvFrameSamples[i];
+    if (wvFrameSamples[i] > maxMs) maxMs = wvFrameSamples[i];
+  }
+  const avgMs = sum / wvFrameSamples.length;
+  const avgFps = avgMs > 0 ? 1000 / avgMs : 0;
+  const minFps = maxMs > 0 ? 1000 / maxMs : 0;
+  const curFps = ms > 0 ? 1000 / ms : 0;
+  const info = renderer && renderer.info ? renderer.info.render : { calls: 0, triangles: 0 };
+  let visibleAvatars = 0;
+  for (const id in characterMeshes) {
+    if (characterMeshes[id] && characterMeshes[id].root && characterMeshes[id].root.visible) visibleAvatars++;
+  }
+  const memMB = (window.performance && performance.memory && performance.memory.usedJSHeapSize)
+    ? (performance.memory.usedJSHeapSize / (1024 * 1024))
+    : null;
+
+  wvPerfSnapshot = {
+    fps: Math.round(curFps),
+    avgFps: Math.round(avgFps),
+    minFps: Math.round(minFps),
+    frameMs: Number(avgMs.toFixed(1)),
+    calls: info.calls || 0,
+    triangles: info.triangles || 0,
+    avatars: visibleAvatars,
+    memoryMB: memMB !== null ? Number(memMB.toFixed(1)) : null
+  };
+
+  // Auto-adjust only in AUTO mode, after 4s grace, with 15s cooldown & >=45 samples
+  if (wvGfxMode === "AUTO" && wvFrameSamples.length >= 45 &&
+      (performance.now() - wvBootPerfTime > 4000) &&
+      (time - wvPerfLastAutoSwitch > 15000)) {
+    const idx = WV_GFX_ORDER.indexOf(wvGfxProfile);
+    if (avgFps < 22 && idx > 0) {
+      wvPerfLastAutoSwitch = time;
+      applyGraphicsProfile(WV_GFX_ORDER[idx - 1], false);
+    } else if (avgFps > 48 && idx < WV_GFX_ORDER.length - 1) {
+      wvPerfLastAutoSwitch = time;
+      applyGraphicsProfile(WV_GFX_ORDER[idx + 1], false);
+    }
+  }
+
+  if (wvDevOverlayEnabled && wvDevMetricsEl) {
+    const memText = wvPerfSnapshot.memoryMB !== null ? wvPerfSnapshot.memoryMB + " MB" : "n/a";
+    wvDevMetricsEl.innerHTML =
+      "<span>FPS (cur/avg/min)</span><b>" + wvPerfSnapshot.fps + " / " + wvPerfSnapshot.avgFps + " / " + wvPerfSnapshot.minFps + "</b>" +
+      "<span>Frame time</span><b>" + wvPerfSnapshot.frameMs + " ms</b>" +
+      "<span>Draw calls</span><b>" + wvPerfSnapshot.calls + "</b>" +
+      "<span>Triangles</span><b>" + wvPerfSnapshot.triangles + "</b>" +
+      "<span>Active avatars</span><b>" + wvPerfSnapshot.avatars + "</b>" +
+      "<span>JS Heap</span><b>" + memText + "</b>" +
+      "<span>Profile</span><b>" + wvGfxProfile + (wvGfxMode === "AUTO" ? " (A)" : "") + "</b>";
+  }
+}
+
+// =========================================================================
 // MAIN LOOP
 // =========================================================================
 let lastSyncTime = 0;
@@ -1628,9 +1830,10 @@ let autoWalkPath = [];
 let autoWalkPathIndex = 0;
 
 function loop(time) {
-  const dt = lastFrameTime !== null
-    ? Math.min(0.05, Math.max(0.001, (time - lastFrameTime) / 1000))
+  const rawDt = lastFrameTime !== null
+    ? Math.max(0.001, (time - lastFrameTime) / 1000)
     : 0.016;
+  const dt = Math.min(0.05, rawDt);
   lastFrameTime = time;
   const frameScale = dt * 60;
 
@@ -1771,6 +1974,11 @@ function loop(time) {
         entry.turnRate = yawDelta / Math.max(0.001, dt);
       } else {
         entry.turnRate = (entry.turnRate || 0) * Math.exp(-dt * 6.0);
+        if (p.isSitting && typeof p.yaw === "number") {
+          entry.bodyPivot.rotation.y = p.yaw;
+        } else if (p.id === myAvatar.id) {
+          myAvatar.yaw = entry.bodyPivot.rotation.y;
+        }
       }
       updateCharacterVisual(entry, p, time, movedDistance, dt);
       if (p.id === myAvatar.id && myAvatar.wakeTargetPending && (entry.sleepBlend || 0) < 0.035) {
@@ -1806,6 +2014,7 @@ function loop(time) {
   camera.lookAt(myAvatar.x, cameraTargetHeight, myAvatar.z);
 
   renderer.render(scene, camera);
+  updatePerfMonitor(time, rawDt);
   requestAnimationFrame(loop);
 }
 
